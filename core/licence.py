@@ -281,6 +281,9 @@ def fall_back(account, user, module):
         return _save(account, module,
                      client(module).free_licence(email, account.schema_name, org_id=account.org_id)["license"])
     except Exception:
+        import logging
+
+        logging.getLogger(__name__).warning("No free licence for %s (%s)", account.schema_name, module, exc_info=True)
         cache.set(key, True, 600)
         return None
 
