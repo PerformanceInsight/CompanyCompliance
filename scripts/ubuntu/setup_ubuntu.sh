@@ -143,6 +143,8 @@ manage collectstatic --noinput -v0
 if ! manage shell -v 0 -c "from accounts.models import User; import sys; sys.exit(0 if User.objects.filter(is_superuser=True).exists() else 1)"; then
   say "Create your system administrator login"
   manage createsuperuser
+  manage shell -v 0 -c "from accounts.models import User; import sys; sys.exit(0 if User.objects.filter(is_superuser=True).exists() else 1)" \
+    || { echo "No administrator login yet: run this script again in a terminal to create one."; exit 1; }
 fi
 if ! manage shell -v 0 -c "from accounts.models import Account; import sys; sys.exit(0 if Account.objects.exists() else 1)"; then
   ADMIN="$(manage shell -v 0 -c "from accounts.models import User; print(User.objects.filter(is_superuser=True).order_by('id').first().username)")"
@@ -210,9 +212,16 @@ fi
 
 say "HTTPS (Caddy)"
 mkdir -p /etc/caddy/conf.d /etc/caddy/pi-company
+# Another PI app on this server (e.g. Safety Compliance Insight) may already answer on the server's IP address.
+# Two apps can't share it, so this one is then reached by its name only.
+SITE_IP="$IP"
+if [ -n "$IP" ] && grep -ls -- "$IP" /etc/caddy/conf.d/*.caddy 2>/dev/null | grep -qv pi-company.caddy; then
+  SITE_IP=""
+  echo "   Another app already uses https://$IP, so this one is reached as https://$NAME only."
+fi
 cat > /etc/caddy/conf.d/pi-company.caddy <<EOF
 # Cadence & Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
-https://$NAME${IP:+, https://$IP} {
+https://$NAME${SITE_IP:+, https://$SITE_IP} {
 	tls internal
 	encode gzip
 	# also here: browsers that upgrade http:// to https:// on their own still get the certificate
@@ -227,7 +236,7 @@ https://$NAME${IP:+, https://$IP} {
 	}
 }
 
-http://$NAME${IP:+, http://$IP} {
+http://$NAME${SITE_IP:+, http://$SITE_IP} {
 	# the certificate colleagues install once, so their browser trusts the app
 	handle /certificate {
 		root * /etc/caddy/pi-company
@@ -272,7 +281,7 @@ if [ "${UFW:-1}" = 1 ] && command -v ufw >/dev/null && [ $HAVE_SYSTEMD = 1 ]; th
 fi
 
 say "Done"
-echo "Address for colleagues:   https://$NAME${IP:+   (or https://$IP)}"
+echo "Address for colleagues:   https://$NAME${SITE_IP:+   (or https://$SITE_IP)}"
 echo "Certificate for their computers and phones (once):   http://$NAME/certificate"
 echo "Check:    systemctl status pi-company     Logs:  journalctl -u pi-company  and  $APP_DIR/logs/"
 echo "Email:    sudo -u $APP_USER $APP_DIR/.venv/bin/python $APP_DIR/manage.py check_email you@example.com"
