@@ -1,0 +1,48 @@
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chips .chip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--ink);border:1px solid var(--chip-line);border-radius:16px;padding:3px 4px 3px 11px;font-size:13px}
+.chips .chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;line-height:1;width:24px;height:24px;border-radius:50%}
+.chips .chip button:hover{background:var(--chip-hover);color:var(--ink)}
+.chips .none{color:var(--muted);font-size:13px}
+.chips select{width:auto;min-width:160px}
+</style>
+<script>
+/* Turn <select multiple data-chip-select="Add group…"> into tags plus an "Add" dropdown. The original select
+   stays in the form (hidden) and keeps the chosen options, so the form posts exactly as before. */
+document.querySelectorAll('select[multiple][data-chip-select]').forEach(function (select) {
+  var box = document.createElement('div'), list = document.createElement('div'), add = document.createElement('select');
+  box.className = 'chips'; list.className = 'chips';
+  add.setAttribute('aria-label', select.getAttribute('data-chip-select'));
+  select.hidden = true;
+  select.parentNode.insertBefore(box, select);
+  box.appendChild(list); box.appendChild(add);
+
+  function draw() {
+    list.replaceChildren(); add.replaceChildren();
+    var first = document.createElement('option');
+    first.value = ''; first.textContent = select.getAttribute('data-chip-select');
+    add.appendChild(first);
+    var any = false, left = 0;
+    Array.prototype.forEach.call(select.options, function (o) {
+      if (o.selected) {
+        any = true;
+        var chip = document.createElement('span'), x = document.createElement('button');
+        chip.className = 'chip'; chip.textContent = o.textContent;
+        x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + o.textContent);
+        x.addEventListener('click', function () { o.selected = false; draw(); add.focus(); });
+        chip.appendChild(x); list.appendChild(chip);
+      } else {
+        var opt = document.createElement('option');
+        opt.value = o.value; opt.textContent = o.textContent; add.appendChild(opt); left++;
+      }
+    });
+    if (!any) { var n = document.createElement('span'); n.className = 'none'; n.textContent = 'None chosen'; list.appendChild(n); }
+    add.hidden = left === 0;
+  }
+  add.addEventListener('change', function () {
+    Array.prototype.forEach.call(select.options, function (o) { if (o.value === add.value) { o.selected = true; } });
+    draw();
+  });
+  draw();
+});
+</script>

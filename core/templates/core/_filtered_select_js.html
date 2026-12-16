@@ -1,0 +1,22 @@
+<script>
+/* Narrow a long dropdown with the small filter dropdowns above it (core.widgets.FilteredSelect).
+   Options are taken out of the list and put back, because Safari ignores hidden options. */
+(function () {
+  document.querySelectorAll('select[data-filtered-select]').forEach(function (select) {
+    var all = Array.prototype.slice.call(select.options);
+    var boxes = document.querySelectorAll('select[data-filter-for="' + select.id + '"]');
+    function apply() {
+      var chosen = select.value;
+      while (select.options.length) { select.remove(0); }
+      all.forEach(function (o) {
+        var ok = !o.value || Array.prototype.every.call(boxes, function (b) {
+          return b.value === '*' || (o.getAttribute('data-' + b.dataset.filter) || '') === b.value;
+        });
+        if (ok) { select.add(o); }
+      });
+      select.value = Array.prototype.some.call(select.options, function (o) { return o.value === chosen; }) ? chosen : '';
+    }
+    Array.prototype.forEach.call(boxes, function (b) { b.addEventListener('change', apply); });
+  });
+})();
+</script>

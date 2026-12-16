@@ -1,0 +1,30 @@
+<script>
+/* makeSortable(container, onChange): drag the container's own children into a new order.
+   Items need draggable="true". Nested sortable lists each get their own call; an item only moves
+   within its own list. onChange() runs after every move (nothing is saved here). */
+window.makeSortable = window.makeSortable || function (container, onChange) {
+  var dragging = null;
+  container.addEventListener('dragstart', function (e) {
+    var item = e.target.closest('[draggable="true"]');
+    if (!item || item.parentNode !== container) return;
+    dragging = item; item.style.opacity = '.4'; e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    e.stopPropagation();
+  });
+  container.addEventListener('dragend', function () { if (dragging) dragging.style.opacity = ''; dragging = null; });
+  container.addEventListener('dragover', function (e) {
+    if (!dragging) return;
+    var over = e.target;
+    while (over && over.parentNode !== container) over = over.parentNode;
+    if (!over || over === dragging) { e.preventDefault(); return; }
+    e.preventDefault(); e.stopPropagation();
+    var r = over.getBoundingClientRect();
+    container.insertBefore(dragging, (e.clientY - r.top) > r.height / 2 ? over.nextSibling : over);
+  });
+  container.addEventListener('drop', function (e) {
+    if (!dragging) return;
+    e.preventDefault(); e.stopPropagation();
+    if (onChange) onChange();
+  });
+};
+</script>

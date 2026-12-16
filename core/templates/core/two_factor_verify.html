@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}{% load static %}{% block title %}Two-Factor Sign-In{% endblock %}
+{% block content %}
+<div class="card" style="max-width:420px;margin:60px auto">
+  <img src="{% static 'core/img/logo.svg' %}" width="48" height="48" alt="" style="display:block;margin:4px 0 10px">
+  <h1>Two-Factor Sign-In</h1>
+  <p class="sub">Signing in as <b>{{ person.get_full_name|default:person.username }}</b>.</p>
+  {% if error %}<div class="msg error">{{ error }}</div>{% endif %}
+  <div class="msg error" id="pk-error" hidden></div>
+  {% if has_passkey %}
+  <p><button type="button" class="btn" id="use-passkey" style="width:100%">Use My Passkey</button></p>
+  <p class="sub" style="text-align:center;margin:6px 0">{% if has_app %}or type a code{% else %}or type a backup code{% endif %}</p>
+  {% endif %}
+  <form method="post" id="code-form">{% csrf_token %}
+    <p><label>{% if has_app %}Code from your authenticator app{% else %}Backup code{% endif %}<br>
+      <input name="code" autocomplete="one-time-code" inputmode="{% if has_app %}numeric{% else %}text{% endif %}" {% if not has_passkey %}autofocus{% endif %} style="width:100%;font-size:18px;letter-spacing:2px"></label></p>
+    {% if has_app %}<p class="sub" style="font-size:13px;margin-top:-6px">No phone? Type one of your backup codes instead.</p>{% endif %}
+    <p><label style="font-weight:normal"><input type="checkbox" name="remember" id="remember"> Remember this computer for {{ remember_days }} days</label></p>
+    <button class="btn">Sign In</button> <a class="btn ghost" href="{% url 'login' %}">Cancel</a>
+  </form>
+  <p class="sub" style="margin:14px 0 0;font-size:13px">Lost your phone and your backup codes? Ask your account administrator to reset your two-factor sign-in.</p>
+</div>
+{% if has_passkey %}{% include "core/_webauthn_js.html" %}
+<script>
+(function () {
+  var btn = document.getElementById('use-passkey'), err = document.getElementById('pk-error');
+  if (!window.sctPasskey.supported) { btn.disabled = true; btn.textContent = 'Passkeys do not work in this browser'; return; }
+  btn.addEventListener('click', function () {
+    err.hidden = true; btn.disabled = true;
+    window.sctPasskey.signIn('{% url "two_factor_passkey_options" %}', '{% url "two_factor_passkey" %}',
+                             document.getElementById('remember').checked)
+      .then(function (j) { window.location = j.next; })
+      .catch(function (e) { err.textContent = e.message || 'The passkey was not used.'; err.hidden = false; btn.disabled = false; });
+  });
+})();
+</script>{% endif %}
+{% endblock %}

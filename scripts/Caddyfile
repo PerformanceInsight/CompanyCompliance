@@ -1,0 +1,11 @@
+# HTTPS in front of Safety Compliance Insight (used by scripts/start.sh when USE_HTTPS=1 in .env).
+# Caddy makes and renews its own certificates ("tls internal"); setup_https.sh makes this Mac trust them.
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://{$SCT_HOST}:{$SCT_PORT}, https://localhost:{$SCT_PORT} {
+	tls internal
+	reverse_proxy 127.0.0.1:{$SCT_APP_PORT}
+}

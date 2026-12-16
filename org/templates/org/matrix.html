@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}{% block title %}Impact Matrix{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Impact matrix for {{ node }}{% if current and not own %}: it uses the matrix of {{ current.node }}{% endif %}.{% if node.level == 'company' %} Business units use it unless they have their own.{% endif %} Choose another level in the top bar.</p>
+{% include "org/_tabs.html" %}
+<form method="get" class="row" style="margin-bottom:12px"><label class="small muted">Size <select name="size" onchange="this.form.submit()">{% for k in sizes %}<option value="{{ k }}"{% if k == size %} selected{% endif %}>{{ k }} × {{ k }}</option>{% endfor %}</select></label>
+  <span class="small muted">5 × 5 is the default.{% if current %} In use: version {{ current.version }}, {{ current.size }} × {{ current.size }}.{% endif %}</span><noscript><button class="btn sm ghost">Show</button></noscript></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="size" value="{{ size }}">
+<div class="grid g2r">
+  <div class="card">
+    <div class="mx" style="grid-template-columns:minmax(90px,auto) repeat({{ size }},minmax(0,1fr))">
+      <span class="lab small">Probability ↓ / Impact →</span>{% for i, label in impact_labels %}<input class="lab c small" name="i{{ i }}" value="{{ label }}" aria-label="Impact step {{ i }}"{% if not can_change %} disabled{% endif %}>{% endfor %}
+      {% for row in rows %}<input class="lab small" name="p{{ row.p }}" value="{{ row.label }}" aria-label="Probability step {{ row.p }}"{% if not can_change %} disabled{% endif %}>
+        {% for c in row.cells %}<select class="cell r-{% for b, band in bands %}{% if b == c.band %}{{ band.tone }}{% endif %}{% endfor %}" name="c{{ row.p }}_{{ c.i }}" aria-label="Probability {{ row.p }}, impact {{ c.i }}" title="Score {{ c.score }}"{% if not can_change %} disabled{% endif %}>{% for b, band in bands %}<option value="{{ b }}"{% if b == c.band %} selected{% endif %}>{{ c.score }} {{ band.name }}</option>{% endfor %}</select>{% endfor %}
+      {% endfor %}
+    </div>
+    {% if can_change %}<div class="row" style="margin-top:14px"><button class="btn">Save as New Version</button>
+      {% if own and node.level != 'company' %}<button class="btn ghost" name="remove_override" value="1">Use the Company's Matrix</button>{% endif %}</div>{% endif %}
+  </div>
+  <div class="card"><h3>Bands</h3>
+    {% for b, band in bands %}<div class="li"><span class="pill r-{{ band.tone }}">{{ band.name }}</span></div>{% endfor %}
+    <p class="small muted">Click a cell to change its band, and name the steps your own way. Saving makes a new version: ratings already given keep the version they were made with.</p>
+    {% if history %}<h3 style="margin-top:12px">Versions Here</h3>{% for m in history %}<div class="small">Version {{ m.version }} · {{ m.size }} × {{ m.size }} · {{ m.created|date:"j M Y" }}{% if m.active %} · in use{% endif %}</div>{% endfor %}{% endif %}
+  </div>
+</div>
+</form>
+<script>
+document.querySelectorAll(".mx select.cell").forEach(function (s) {
+  s.addEventListener("change", function () {
+    var tone = ["low", "med", "high", "ext"][+s.value];
+    s.className = "cell r-" + tone;
+  });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}{% block title %}Choose a Password{% endblock %}
+{% block content %}
+<div class="card" style="max-width:440px;margin:40px auto">
+  <h1>Choose a Password</h1>
+  <p class="sub">Welcome, {{ invited.first_name|default:invited.username }}. You sign in as <b>{{ invited.username }}</b>.</p>
+  <form method="post" class="form">{% csrf_token %}
+    {% for f in form %}<label>{{ f.label }}{{ f }}{{ f.errors }}{% if f.help_text %}<span class="help">{{ f.help_text|safe }}</span>{% endif %}</label>{% endfor %}
+    <button class="btn">Save and Continue</button>
+  </form>
+</div>
+{% endblock %}

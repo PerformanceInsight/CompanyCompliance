@@ -1,0 +1,7 @@
+<div class="form-grid">
+  {% for f in form %}{% if f.is_hidden %}{{ f }}{% else %}
+  <label for="{{ f.id_for_label }}">{{ f.label }}</label>
+  <div>{{ f }}{% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}{{ f.errors }}</div>
+  {% endif %}{% endfor %}
+</div>
+{{ form.non_field_errors }}

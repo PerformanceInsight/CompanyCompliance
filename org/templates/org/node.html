@@ -1,0 +1,37 @@
+{% extends "core/base.html" %}{% block title %}{{ node.name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{% url 'org_tree' %}">Organisation</a>{% for a in node.chain reversed %}{% if a.pk != node.pk %} › <a href="{% url 'org_node' a.pk %}">{{ a.name }}</a>{% endif %}{% endfor %}</p>
+<h1>{{ node.name }}</h1>
+<p class="sub">{{ node.get_level_display }}{% if node.company and node.company.pk != node.pk %} of {{ node.company }}{% endif %}{% if not node.active %} · inactive{% endif %}</p>
+<div class="grid g2r">
+<div class="card">
+  <form method="post">{% csrf_token %}
+    <h3>Details</h3>
+    {% include "org/_fields.html" with form=form %}
+    {% if profile_form %}<h3 style="margin-top:16px">Company Profile</h3>{% include "org/_fields.html" with form=profile_form %}
+    <p class="small muted">Country pack: {{ node.profile.pack|default:"none" }}.</p>{% endif %}
+    {% if can_change %}<div class="row" style="margin-top:14px"><button class="btn">Save</button></div>{% endif %}
+  </form>
+</div>
+<div class="grid" style="align-content:start">
+  {% if node.child_levels %}
+  <div class="card"><h3>{% for code, label in node.child_levels %}{{ label|capfirst }}s{% endfor %}</h3>
+    {% for c in children %}<div class="li"><div class="main"><a href="{% url 'org_node' c.pk %}">{{ c.name }}</a>{% if not c.active %} <span class="pill">Inactive</span>{% endif %}</div></div>{% empty %}<p class="small muted">None yet.</p>{% endfor %}
+    {% if perms.org.add_orgnode and node.active %}{% for code, label in node.child_levels %}
+    <form method="post" action="{% url 'org_child_add' node.pk %}" class="row" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="level" value="{{ code }}">
+      <input name="name" placeholder="{{ label|capfirst }} name" aria-label="{{ label }} name" required><button class="btn sm ghost">+ Add {{ label|capfirst }}</button></form>{% endfor %}{% endif %}
+  </div>{% endif %}
+  <div class="card"><h3>Impact Matrix</h3>
+    {% if matrix %}<p class="small">{{ matrix.size }} × {{ matrix.size }}, version {{ matrix.version }}{% if matrix.node_id != node.pk %}, from {{ matrix.node }}{% else %}, its own{% endif %}.</p>{% else %}<p class="small muted">None yet.</p>{% endif %}
+    <p class="small muted">Choose this level in the top bar, then open Admin › Impact Matrix to change it.</p></div>
+  <div class="card"><h3>Groups</h3>
+    {% for g in groups %}<div class="li"><div class="main"><div class="t">{{ g.name }}</div><div class="m">{{ g.members.count }} people</div></div>{% if perms.org.change_peoplegroup %}<a class="btn sm ghost" href="{% url 'group_edit' g.pk %}">Edit</a>{% endif %}</div>{% empty %}<p class="small muted">None.</p>{% endfor %}</div>
+  <div class="card"><h3>Roles Here</h3>
+    {% for r in roles %}<div class="li"><div class="main">{{ r.person }}<div class="m">{{ r.get_role_display }}, for this level and below</div></div></div>{% empty %}<p class="small muted">None. Give roles on a person's page (Admin › People and Groups).</p>{% endfor %}</div>
+  <div class="card"><h3>Documents</h3>
+    {% for d in node.documents.all %}{% if d.current %}<div class="li"><div class="main">{% if perms.records.view_document %}<a href="{% url 'document' d.pk %}">{{ d }}</a>{% else %}{{ d }}{% endif %}<div class="m">{{ d.uploaded|date:"j M Y" }} · {{ d.uploaded_by.get_full_name|default:d.uploaded_by|default:"" }}</div></div></div>{% endif %}{% empty %}<p class="small muted">None yet, e.g. the MOI or share certificates.</p>{% endfor %}
+    {% if perms.records.add_document %}<form method="post" enctype="multipart/form-data" action="{% url 'level_document_add' node.pk %}" class="row" style="margin-top:8px">{% csrf_token %}
+      <input name="title" placeholder="Title" aria-label="Title"><input type="file" name="file" required aria-label="File"><button class="btn sm ghost">Upload</button></form>{% endif %}</div>
+</div>
+</div>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}{% block title %}Choose Account{% endblock %}
+{% block content %}
+<h1>Choose Account</h1>
+<p class="sub">Pick the organisation you want to work in. You can switch at any time from the top bar.</p>
+{% if rows %}
+<div class="picker">
+  {% for r in rows %}{% with a=r.account %}
+  {% if r.problems %}
+  <div class="card" style="max-width:640px;border-color:var(--bad-line);background:var(--bad-bg)">
+    <div style="display:flex;align-items:center;gap:8px"><b>{{ a.name }}</b> <span class="pill out">Access Denied</span></div>
+    <ul style="margin:8px 0 6px;padding-left:18px">{% for p in r.problems %}<li>{{ p }}</li>{% endfor %}</ul>
+    <div class="sub" style="margin:0">{{ contact }}</div>
+  </div>
+  {% else %}
+  <form method="post" action="{% url 'set_account' %}">{% csrf_token %}
+    <input type="hidden" name="schema" value="{{ a.schema_name }}">
+    <button class="btn ghost">{{ a.name }}{% if account and account.pk == a.pk %} <span class="pill in">Current</span>{% endif %}</button>
+  </form>
+  {% endif %}
+  {% endwith %}{% endfor %}
+</div>
+{% else %}
+<div class="card">You do not have access to any account yet. Ask a system administrator to add you.</div>
+{% endif %}
+{% if user.is_superuser %}<p class="sub" style="margin-top:16px">System administrators manage accounts, subscriptions and logins in <a href="{% url 'admin:index' %}">Setup</a>.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "core/base.html" %}{% block title %}Two-Factor Sign-In{% endblock %}
+{% block content %}
+<p class="sub" style="margin-bottom:4px"><a href="{% url 'profile' %}">My Profile</a></p>
+<h1>Two-Factor Sign-In</h1>
+<p class="sub">After your password, a second step proves it is you: a code from an app on your phone, or a passkey
+  (fingerprint, face or a security key). A stolen password alone is then not enough.
+  {% if required %}<b>It is required for your login.</b>{% else %}It is optional for your login, and recommended.{% endif %}</p>
+
+{% if new_codes %}
+<div class="card" style="max-width:640px;border-color:var(--accent)" id="backup-codes">
+  <h2 style="margin-top:0">Your Backup Codes</h2>
+  <p>Each code works once, when your phone or passkey is not at hand. <b>Save or print them now: they are not shown again.</b></p>
+  <pre style="font-size:16px;columns:2;line-height:1.8">{% for c in new_codes %}{{ c }}
+{% endfor %}</pre>
+  <button type="button" class="btn ghost" onclick="window.print()">Print</button>
+</div>
+{% endif %}
+
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Authenticator App</h2>
+  {% if app %}
+  <p><span class="pill valid">On</span> Since {{ app.created|date:"j M Y" }}{% if app.last_used %}, last used {{ app.last_used|date:"j M Y H:i" }}{% endif %}.</p>
+  <a class="btn ghost" href="{% url 'two_factor_app_remove' %}">Remove</a>
+  {% else %}
+  <p>Microsoft Authenticator, Google Authenticator or any similar app: it shows a new 6-digit code every 30 seconds, also without internet.</p>
+  <a class="btn" href="{% url 'two_factor_app' %}">Set Up Authenticator App</a>
+  {% endif %}
+</div>
+
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Passkeys</h2>
+  <p>Sign in with your fingerprint, your face, your computer's PIN or a security key. Add one for each computer or phone you use.</p>
+  {% if passkeys %}
+  <table class="tbl"><thead><tr><th>Name</th><th>Added</th><th>Last Used</th><th></th></tr></thead><tbody>
+    {% for p in passkeys %}<tr><td>{{ p.name }}</td><td>{{ p.created|date:"j M Y" }}</td><td>{{ p.last_used|date:"j M Y H:i"|default:"–" }}</td>
+      <td style="text-align:right"><a class="btn sm ghost" href="{% url 'two_factor_passkey_remove' p.pk %}">Remove</a></td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  <div class="msg error" id="pk-error" hidden></div>
+  {% if not secure and not localhost %}
+  <p class="sub">Passkeys need the encrypted (https) address of the app. Ask your administrator to switch on HTTPS.</p>
+  {% else %}
+  <p><label>Name for this passkey<br><input id="pk-name" placeholder="E.g. MacBook or iPhone" maxlength="80" style="width:260px"></label>
+     <button type="button" class="btn" id="add-passkey">Add a Passkey</button></p>
+  {% endif %}
+</div>
+
+<div class="card" style="max-width:640px">
+  <h2 style="margin-top:0">Backup Codes</h2>
+  {% if app or passkeys %}
+  <p>{{ codes_left }} unused code{{ codes_left|pluralize }} left.</p>
+  <a class="btn ghost" href="{% url 'two_factor_codes' %}">Make New Backup Codes</a>
+  {% else %}<p class="sub">Made for you when you set up the app or a passkey.</p>{% endif %}
+</div>
+<p class="sub">On the code page you can tick "Remember this computer": that computer then skips the second step for {{ remember_days }} days.</p>
+{% include "core/_webauthn_js.html" %}
+<script>
+(function () {
+  var btn = document.getElementById('add-passkey'), err = document.getElementById('pk-error');
+  if (!btn) { return; }
+  if (!window.sctPasskey.supported) { btn.disabled = true; btn.textContent = 'Passkeys do not work in this browser'; return; }
+  btn.addEventListener('click', function () {
+    err.hidden = true; btn.disabled = true;
+    window.sctPasskey.add('{% url "two_factor_passkey_add_options" %}', '{% url "two_factor_passkey_add" %}',
+                          document.getElementById('pk-name').value)
+      .then(function (j) { window.location = j.next; })
+      .catch(function (e) { err.textContent = (e && e.name === 'NotAllowedError') ? 'Cancelled, or the time ran out. Try again.' : (e.message || 'The passkey was not added.'); err.hidden = false; btn.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}

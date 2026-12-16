@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}{{ title|proper }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{% url back %}">Back</a></p>
+<h1>{{ title|proper }}</h1>
+{% if intro %}<p class="sub">{{ intro }}</p>{% endif %}
+<div class="card">
+<form method="post">{% csrf_token %}
+  {% include "org/_fields.html" %}
+  <div class="row" style="margin-top:14px"><button class="btn">Save</button><a class="btn ghost" href="{% url back %}">Cancel</a></div>
+</form>
+</div>
+{% endblock %}

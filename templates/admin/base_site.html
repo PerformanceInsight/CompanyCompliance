@@ -1,0 +1,165 @@
+{% extends "admin/base.html" %}{% load pi_text static %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title|proper }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'admin:index' %}" style="display:inline-flex;align-items:center;gap:9px"><img src="{% static 'core/img/logo-mark.svg' %}" width="24" height="24" alt="">{{ site_header|default:_('Django administration') }}</a>{% if request.account %} <span style="font-size:0.8em;opacity:.8">· {{ request.account.name }}</span>{% endif %}</div>
+{% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+{% block content_title %}{% if title %}<h1>{{ title|proper }}</h1>{% endif %}{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  #result_list td.field-avatar, #result_list th.field-avatar, #result_list th.column-avatar { width: 34px; }
+/* The permission and member pickers use the full width, so long permission names can be read. */
+.form-row div.flex-container:has(> .selector), .form-row .related-widget-wrapper:has(.selector) { flex: 1; min-width: 0; }
+.selector { width: 100%; }
+  /* number boxes: no up/down arrows, right-aligned, 2 decimals shown by the form */
+  input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; text-align: right; }
+  input.num-input { width: 14em; text-align: right; font-variant-numeric: tabular-nums; }
+  .suffixed { display: inline-flex; align-items: center; gap: 6px; }
+  .suffix { color: var(--body-quiet-color); }
+  #changelist input.num-input { width: 7em; }
+  /* in-page pop-up for the Add / Change / Delete / View icons next to dropdowns */
+  .pi-modal-backdrop { position: fixed; inset: 0; background: rgba(10, 22, 34, .6); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .pi-modal { background: var(--body-bg); color: var(--body-fg); width: min(980px, 94vw); height: min(86vh, 900px); border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,.35); display: flex; flex-direction: column; overflow: hidden; }
+  .pi-modal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--header-bg); color: var(--header-color); }
+  .pi-modal-head span { font-weight: 600; font-size: 0.95rem; }
+  .pi-modal-head button { background: none; border: 0; color: var(--header-link-color); font-size: 1.4rem; line-height: 1; cursor: pointer; padding: 0 4px; }
+  .pi-modal iframe { flex: 1; width: 100%; border: 0; background: var(--body-bg); }
+  body.pi-modal-open { overflow: hidden; }
+  .submit-row .pi-undo { margin: 0; padding: 0 15px; height: 35px; line-height: 35px; border-radius: 4px; }
+  .submit-row .pi-undo:disabled { opacity: .45; cursor: default; }
+</style>
+{% endblock %}
+{% block extrahead %}{{ block.super }}
+{% include "core/_icons.html" %}
+<script>
+/* Open the Add / Change / Delete / View icons next to dropdowns in an in-page pop-up instead of a new window or page.
+   Django's own functions still update the dropdown when the pop-up is saved; this only changes how it opens and closes. */
+(function () {
+  var open = [];  // stack of {backdrop, frame}
+
+  var SMALL = ['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'vs', 'with'];
+  // Same rule as the proper filter in core/templatetags/pi_text.py: 'Add another event' -> 'Add Another Event'.
+  // Words with capitals inside or digits stay as typed; anything after ': ' is a record's own name.
+  function properWord(w, first) {
+    if (!w || /[A-Z]/.test(w.slice(1)) || /[0-9]/.test(w)) { return w; }
+    if (!first && SMALL.indexOf(w.toLowerCase()) >= 0) { return w.toLowerCase(); }
+    return w.split('-').map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join('-');
+  }
+  function proper(text) {
+    var i = text.indexOf(': ');
+    var head = i >= 0 ? text.slice(0, i) : text, tail = i >= 0 ? text.slice(i) : '';
+    return head.split(' ').map(function (w, n) { return properWord(w, n === 0); }).join(' ') + tail;
+  }
+
+  function popupIndex() {  // same rule as Django's RelatedObjectLookups.js
+    if (document.getElementsByName('_popup').length > 0) {
+      return parseInt(window.name.substring(window.name.lastIndexOf('__') + 2), 10) || 0;
+    }
+    return 0;
+  }
+
+  function close(frameWindow) {
+    for (var i = open.length - 1; i >= 0; i--) {
+      if (!frameWindow || open[i].frame.contentWindow === frameWindow) {
+        open[i].backdrop.remove();
+        open.splice(i, 1);
+        if (frameWindow) { break; }
+      }
+    }
+    if (!open.length) { document.body.classList.remove('pi-modal-open'); }
+  }
+
+  function show(link) {
+    var href = link.href || link.getAttribute('href');
+    if (!href || href.endsWith('#')) { return; }
+    var url = new URL(href, window.location.href);
+    url.searchParams.set('_popup', '1');
+    var name = link.id.replace(/^(change|add|delete|view)_/, '') + '__' + (popupIndex() + 1);
+
+    var backdrop = document.createElement('div');
+    backdrop.className = 'pi-modal-backdrop';
+    backdrop.innerHTML = '<div class="pi-modal" role="dialog" aria-modal="true"><div class="pi-modal-head"><span></span>' +
+                         '<button type="button" aria-label="Close" title="Close (Esc)">&times;</button></div></div>';
+    backdrop.querySelector('span').textContent = proper(link.getAttribute('title') || '');
+    var frame = document.createElement('iframe');
+    frame.name = name;  // Django finds the dropdown to update from this name
+    frame.src = url.toString();
+    backdrop.querySelector('.pi-modal').appendChild(frame);
+    backdrop.addEventListener('click', function (e) { if (e.target === backdrop) { close(frame.contentWindow); } });
+    backdrop.querySelector('button').addEventListener('click', function () { close(frame.contentWindow); });
+    document.body.appendChild(backdrop);
+    document.body.classList.add('pi-modal-open');
+    open.push({backdrop: backdrop, frame: frame});
+  }
+
+  // Run before Django's own click handler, which would open a separate window.
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a.related-widget-wrapper-link');
+    if (!link) { return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    show(link);
+  }, true);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && open.length) { close(open[open.length - 1].frame.contentWindow); }
+  });
+
+  // Let a page inside the pop-up close it (Cancel button).
+  window.piCloseModal = function (win) { close(win); };
+
+  // Undo Changes: put the form back as it was opened. Cancel: leave without saving.
+  document.addEventListener('DOMContentLoaded', function () {
+    var undo = document.querySelector('.submit-row .pi-undo');
+    var form = undo && undo.closest('form');
+    if (form) {
+      // Only real edits count: widgets fire change events of their own while the page loads.
+      var dirty = function (e) { if (e.isTrusted) { undo.disabled = false; } };
+      form.addEventListener('input', dirty);
+      form.addEventListener('change', dirty);
+      if (window.django && django.jQuery) {  // searchable dropdowns report a pick as select2:select
+        django.jQuery(form).on('select2:select select2:unselect select2:clear', function () { undo.disabled = false; });
+      }
+      form.addEventListener('click', function (e) {  // adding or removing an inline row
+        if (e.target.closest && e.target.closest('.add-row a, .inline-deletelink')) { undo.disabled = false; }
+      });
+      undo.addEventListener('click', function () {
+        form.reset();
+        // Taking away added rows and refreshing searchable dropdowns needs the page itself, so reload it
+        // when rows were added; otherwise refresh the dropdowns that form.reset() does not redraw.
+        var rowsChanged = Array.prototype.some.call(form.querySelectorAll('input[name$="-TOTAL_FORMS"]'),
+                                                    function (t) { return t.value !== t.defaultValue; });
+        if (rowsChanged) {
+          window.location.replace(window.location.href);
+          return;
+        }
+        if (window.django && django.jQuery) { django.jQuery(form).find('select.admin-autocomplete').trigger('change.select2'); }
+        form.querySelectorAll('select[multiple]').forEach(function (s) { s.dispatchEvent(new Event('change')); });
+        undo.disabled = true;
+      });
+    }
+    var cancel = document.querySelector('.submit-row .pi-cancel-popup');
+    if (cancel) {
+      cancel.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (window.parent && window.parent !== window && window.parent.piCloseModal) { window.parent.piCloseModal(window); }
+        else { window.close(); }
+      });
+    }
+  });
+
+  // After Django updates the dropdown, close the box (Django tries window.close(), which does nothing for an in-page box).
+  document.addEventListener('DOMContentLoaded', function () {
+    ['dismissAddRelatedObjectPopup', 'dismissChangeRelatedObjectPopup', 'dismissDeleteRelatedObjectPopup'].forEach(function (fn) {
+      var original = window[fn];
+      if (typeof original !== 'function') { return; }
+      window[fn] = function (win) {
+        try { original.apply(this, arguments); } finally { close(win); }
+      };
+    });
+  });
+})();
+</script>
+{% endblock %}
+{% block nav-global %}{% endblock %}

@@ -1,0 +1,6 @@
+# Only used by scripts/setup_https.sh: a temporary Caddy that creates the app's own certificate authority, so
+# "caddy trust" can ask it for the certificate. Stopped again straight away.
+https://localhost:18443 {
+	tls internal
+	respond "Safety Compliance Insight HTTPS setup"
+}
