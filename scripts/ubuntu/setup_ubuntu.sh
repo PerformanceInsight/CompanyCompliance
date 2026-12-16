@@ -2,9 +2,12 @@
 # Install Cadence & Compliance Insight on an Ubuntu 24.04 server, as an always-on service with HTTPS.
 #
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name>                        a new, empty installation
+#   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name> --port 8003            on its own port (server shared with other apps)
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name> --restore <folder>     with the data from the Mac
 #
-# <server-name> is the name colleagues type, e.g. insight.simpology.local, set up in the office DNS or router.
+# <server-name> is the name colleagues type, e.g. insight.simpology.local, set up in the office DNS or router,
+# or the server's IP address. With --port the app is https://<server-name or IP>:<port> and needs no DNS entry
+# (check free ports first with: sudo ss -ltnp). Without it the app takes the usual HTTPS port 443.
 # <folder> is what ./scripts/export_for_move.sh made on the Mac (insight.dump, media.tar.gz, settings.env).
 # Run it from the app folder, ideally /opt/pi-company-insight. Safe to run again: it skips what is done.
 #
@@ -32,11 +35,33 @@ NAME="${1:-}"
 [ -n "$NAME" ] && [ "${NAME:0:1}" != "-" ] || { sed -n '2,8p' "$0"; exit 1; }
 shift
 RESTORE=""
-if [ "${1:-}" = "--restore" ]; then
-  RESTORE="$(cd "${2:?--restore needs the folder made by export_for_move.sh}" && pwd)"
-  for f in insight.dump media.tar.gz; do [ -f "$RESTORE/$f" ] || { echo "$RESTORE/$f is missing"; exit 1; }; done
-fi
+WEB_PORT=443
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --restore) RESTORE="$(cd "${2:?--restore needs the folder made by export_for_move.sh}" && pwd)"; shift 2
+      for f in insight.dump media.tar.gz; do [ -f "$RESTORE/$f" ] || { echo "$RESTORE/$f is missing"; exit 1; }; done ;;
+    --port) WEB_PORT="${2:?--port needs a number, e.g. --port 8003}"; shift 2
+      [[ "$WEB_PORT" =~ ^[0-9]+$ ]] || { echo "--port needs a number"; exit 1; } ;;
+    *) echo "Unknown option $1"; sed -n '2,11p' "$0"; exit 1 ;;
+  esac
+done
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
+[ "$NAME" = "$IP" ] && IP=""                          # the name is the IP address itself
+SUFFIX=""; [ "$WEB_PORT" = 443 ] || SUFFIX=":$WEB_PORT"  # in addresses: https://name:8003
+# a port another program already listens on (only checked on a first install: a re-run finds the app itself)
+port_taken() { python3 -c 'import socket,sys; s=socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+try: s.bind(("0.0.0.0", int(sys.argv[1])))
+except OSError: sys.exit(0)
+sys.exit(1)' "$1"; }
+if ! [ -f /etc/systemd/system/pi-company.service ]; then
+  for port in $WEB_PORT $APP_PORT; do
+    if [ "$port" != 443 ] && port_taken "$port"; then
+      echo "Port $port is already in use on this server:"
+      command -v ss >/dev/null && ss -ltnp "( sport = :$port )" 2>/dev/null | tail -n +2
+      echo "Choose a free port with --port (list the ports in use with: sudo ss -ltnp)."; exit 1
+    fi
+  done
+fi
 say() { printf "\n\033[1m==> %s\033[0m\n" "$1"; }
 as_app() { sudo -u "$APP_USER" -H env HOME="$APP_HOME" "$@"; }
 manage() { as_app "$APP_DIR/.venv/bin/python" "$APP_DIR/manage.py" "$@"; }
@@ -107,10 +132,10 @@ set_env POSTGRES_USER "$APP_USER"
 set_env POSTGRES_HOST ""                       # local socket: no password needed
 set_env POSTGRES_PASSWORD ""
 set_env USE_HTTPS 1
-set_env PORT 443
+set_env PORT "$WEB_PORT"
 set_env DJANGO_ALLOWED_HOSTS "$NAME${IP:+,$IP},localhost,127.0.0.1"
-set_env DJANGO_CSRF_TRUSTED_ORIGINS "https://$NAME${IP:+,https://$IP}"
-set_env SITE_URL "https://$NAME"
+set_env DJANGO_CSRF_TRUSTED_ORIGINS "https://$NAME$SUFFIX${IP:+,https://$IP$SUFFIX}"
+set_env SITE_URL "https://$NAME$SUFFIX"
 if [ -n "$RESTORE" ] && [ -f "$RESTORE/settings.env" ]; then
   say "Email and app settings from the Mac"
   while IFS='=' read -r key value; do
@@ -215,13 +240,13 @@ mkdir -p /etc/caddy/conf.d /etc/caddy/pi-company
 # Another PI app on this server (e.g. Safety Compliance Insight) may already answer on the server's IP address.
 # Two apps can't share it, so this one is then reached by its name only.
 SITE_IP="$IP"
-if [ -n "$IP" ] && grep -ls -- "$IP" /etc/caddy/conf.d/*.caddy 2>/dev/null | grep -qv pi-company.caddy; then
+if [ "$WEB_PORT" = 443 ] && [ -n "$IP" ] && grep -ls -- "$IP" /etc/caddy/conf.d/*.caddy 2>/dev/null | grep -qv pi-company.caddy; then
   SITE_IP=""
   echo "   Another app already uses https://$IP, so this one is reached as https://$NAME only."
 fi
 cat > /etc/caddy/conf.d/pi-company.caddy <<EOF
 # Cadence & Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
-https://$NAME${SITE_IP:+, https://$SITE_IP} {
+https://$NAME$SUFFIX${SITE_IP:+, https://$SITE_IP$SUFFIX} {
 	tls internal
 	encode gzip
 	# also here: browsers that upgrade http:// to https:// on their own still get the certificate
@@ -235,7 +260,9 @@ https://$NAME${SITE_IP:+, https://$SITE_IP} {
 		reverse_proxy 127.0.0.1:$APP_PORT
 	}
 }
-
+EOF
+if [ "$WEB_PORT" = 443 ]; then   # on its own port the certificate is at https://<name>:<port>/certificate
+  cat >> /etc/caddy/conf.d/pi-company.caddy <<EOF
 http://$NAME${SITE_IP:+, http://$SITE_IP} {
 	# the certificate colleagues install once, so their browser trusts the app
 	handle /certificate {
@@ -249,6 +276,7 @@ http://$NAME${SITE_IP:+, http://$SITE_IP} {
 	}
 }
 EOF
+fi
 if ! grep -q "import conf.d/\*" /etc/caddy/Caddyfile 2>/dev/null; then
   if grep -q "The Caddyfile is an easy way" /etc/caddy/Caddyfile 2>/dev/null || [ ! -s /etc/caddy/Caddyfile ]; then
     printf '# Sites live in /etc/caddy/conf.d/\nimport conf.d/*.caddy\n' > /etc/caddy/Caddyfile
@@ -262,7 +290,7 @@ ROOT_CRT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 if [ $HAVE_SYSTEMD = 1 ]; then
   systemctl enable caddy >/dev/null; systemctl reload-or-restart caddy
   for _ in $(seq 1 30); do
-    curl -sk --resolve "$NAME:443:127.0.0.1" "https://$NAME/login/" >/dev/null 2>&1 && [ -f "$ROOT_CRT" ] && break
+    curl -sk --resolve "$NAME:$WEB_PORT:127.0.0.1" "https://$NAME$SUFFIX/login/" >/dev/null 2>&1 && [ -f "$ROOT_CRT" ] && break
     sleep 1
   done
 fi
@@ -273,7 +301,7 @@ fi
 
 if [ "${UFW:-1}" = 1 ] && command -v ufw >/dev/null && [ $HAVE_SYSTEMD = 1 ]; then
   say "Firewall: SSH, 80 and 443 (and Remote Desktop if in use)"
-  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null   # 22 = SSH, even when OpenSSH is not installed yet
+  ufw allow 22/tcp >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow "$WEB_PORT/tcp" >/dev/null   # 22 = SSH, even when OpenSSH is not installed yet
   # keep Remote Desktop (xrdp or Ubuntu's own desktop sharing) working if the server uses it
   if ss -ltn 2>/dev/null | grep -q ':3389 '; then ufw allow 3389/tcp >/dev/null; echo "   Remote Desktop (3389) kept open"; fi
   for port in ${UFW_EXTRA_PORTS:-}; do ufw allow "$port" >/dev/null; echo "   $port opened"; done
@@ -281,8 +309,12 @@ if [ "${UFW:-1}" = 1 ] && command -v ufw >/dev/null && [ $HAVE_SYSTEMD = 1 ]; th
 fi
 
 say "Done"
-echo "Address for colleagues:   https://$NAME${SITE_IP:+   (or https://$SITE_IP)}"
-echo "Certificate for their computers and phones (once):   http://$NAME/certificate"
+echo "Address for colleagues:   https://$NAME$SUFFIX${SITE_IP:+   (or https://$SITE_IP$SUFFIX)}"
+if [ "$WEB_PORT" = 443 ]; then
+  echo "Certificate for their computers and phones (once):   http://$NAME/certificate"
+else
+  echo "Certificate (once, if their computer doesn't trust this server's other apps yet):   https://$NAME$SUFFIX/certificate"
+fi
 echo "Check:    systemctl status pi-company     Logs:  journalctl -u pi-company  and  $APP_DIR/logs/"
 echo "Email:    sudo -u $APP_USER $APP_DIR/.venv/bin/python $APP_DIR/manage.py check_email you@example.com"
 echo "Updates:  ./scripts/ubuntu/update.sh"
