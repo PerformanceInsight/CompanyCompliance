@@ -76,6 +76,9 @@ def room(request, pk):
         "previous": m.previous(), "adjourn_rule": m.rule("inquorate_rule") == "adjourn",
         "elapsed": int((timezone.now() - m.actual_start).total_seconds()) if m.actual_start and
         m.status == Meeting.IN_PROGRESS else 0,
+        "actual_minutes": int((m.actual_end - m.actual_start).total_seconds() // 60) if m.actual_end and
+        m.actual_start else None,
+        "man_hours": f"{(m.man_minutes or 0) / 60:.1f}",
         "suggest_next": _suggest_next(m), "can_see_rates": request.user.has_perm("org.view_rates"),
         "edit_item": next((i for i in own_items + carried if str(i.pk) == request.GET.get("edit")), None),
         "capture": request.GET.get("capture") if request.GET.get("capture") in dict(Item.KINDS) else "",

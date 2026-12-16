@@ -70,8 +70,8 @@
   <h2 style="margin-top:0">Meeting Closed</h2>
   <div class="grid g4" style="margin:12px 0">
     <div class="card stat"><div class="k">Booked</div><div class="v">{{ m.booked_minutes }} min</div></div>
-    <div class="card stat {% if m.actual_end and m.actual_start %}{% endif %}"><div class="k">Actual</div><div class="v">{{ m.actual_start|timesince:m.actual_end }}</div><div class="s">{{ m.actual_start|time:"H:i" }} to {{ m.actual_end|time:"H:i" }}</div></div>
-    <div class="card stat"><div class="k">Man-hours</div><div class="v">{% widthratio m.man_minutes 60 1 %}</div><div class="s">{{ m.man_minutes }} person-minutes, actual time each</div></div>
+    <div class="card stat {% if m.actual_end and m.actual_start %}{% endif %}"><div class="k">Actual</div><div class="v">{{ actual_minutes }} min</div><div class="s">{{ m.actual_start|time:"H:i" }} to {{ m.actual_end|time:"H:i" }}</div></div>
+    <div class="card stat"><div class="k">Man-hours</div><div class="v">{{ man_hours }}</div><div class="s">{{ m.man_minutes }} person-minutes, actual time each</div></div>
     {% if can_see_rates %}<div class="card stat"><div class="k">Cost (admins only)</div><div class="v">R {{ m.cost|default:"0" }}</div><div class="s">Actual time × each person's rate</div></div>{% endif %}
   </div>
   <div class="tbl"><table><thead><tr><th>Person</th><th>Attendance</th><th>Minutes There</th></tr></thead><tbody>{% for a in attendees %}<tr><td>{{ a.person }}</td><td>{{ a.get_attendance_display|default:"–" }}{% if a.minutes_late %}, {{ a.minutes_late }} min late{% endif %}{% if a.left_at %}, left {{ a.left_at|time:"H:i" }}{% endif %}</td><td class="num">{{ a.attended_minutes|default:"0" }}</td></tr>{% endfor %}</tbody></table></div>
