@@ -28,7 +28,7 @@ def render(template, context):
     return render_to_string(f"emails/{template}.html", ctx)
 
 
-def message(subject, template, context, to, text, from_email=None):
+def message(subject, template, context, to, text, from_email=None, attachments=()):
     msg = EmailMultiAlternatives(subject, text, from_email or settings.DEFAULT_FROM_EMAIL, list(to))
     msg.attach_alternative(render(template, context), "text/html")
     msg.mixed_subtype = "related"   # the logo travels inside the email
@@ -36,11 +36,13 @@ def message(subject, template, context, to, text, from_email=None):
     logo.add_header("Content-ID", "<logo>")
     logo.add_header("Content-Disposition", "inline", filename="logo.png")
     msg.attach(logo)
+    for name, content, mimetype in attachments:   # e.g. a calendar invite (.ics)
+        msg.attach(name, content, mimetype)
     return msg
 
 
-def send(subject, template, context, to, text, from_email=None):
-    return message(subject, template, context, to, text, from_email).send()
+def send(subject, template, context, to, text, from_email=None, attachments=()):
+    return message(subject, template, context, to, text, from_email, attachments).send()
 
 
 def first_name_for(email):

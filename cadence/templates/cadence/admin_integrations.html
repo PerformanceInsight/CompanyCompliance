@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% block title %}Integrations{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Each company connects its own Microsoft 365 or Zoho with one sign-in. {{ company|default:"" }}. Choose another company in the top bar.</p>
+{% include "org/_tabs.html" %}
+<div class="grid g2">{% for c in cards %}<div class="card"><div class="between"><h3 style="margin:0">{{ c.label }}</h3><span class="pill {% if c.conn %}valid{% else %}missing{% endif %}">{% if c.conn %}Connected{% else %}Not connected{% endif %}</span></div>
+  <p class="small muted">{{ c.what }} Invites go out from the connected account's calendar, with everyone invited.</p>
+  {% if c.conn %}<p class="small">Connected as <b>{{ c.conn.account_email|default:"(account)" }}</b> · {{ c.conn.connected|date:"j M Y" }}{% if c.conn.connected_by %} by {{ c.conn.connected_by.get_full_name|default:c.conn.connected_by }}{% endif %}</p>
+    {% if perms.cadence.delete_calendarconnection %}<form method="post" action="{% url 'integration_disconnect' c.conn.pk %}">{% csrf_token %}<button class="btn sm danger">Disconnect</button></form>{% endif %}
+  {% elif not c.configured %}<p class="small neg">Not set up on this server yet: the server's .env needs the {{ c.label }} app details.</p>
+  {% elif can_change %}<form method="post" action="{% url 'integration_connect' c.provider %}">{% csrf_token %}<button class="btn">Connect {{ c.label }}</button></form>{% if c.provider == 'microsoft' %}<p class="small muted">An admin of your Microsoft tenant may need to approve the app the first time.</p>{% endif %}{% endif %}
+</div>{% endfor %}</div>
+<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Without a Connection</h3><p class="small">Invitations still go out by email with a calendar file that Outlook, Zoho Mail and Gmail add to the calendar. For a Teams or Zoho meeting, choose “Other online link” and paste the link.</p>
+  <p class="small muted">Teams and Zoho Meeting only provide the meeting link; nothing is pulled back from them. Recording happens in the app.</p>
+  {% if user.is_staff %}<p class="small muted">Server set-up (system administrators): register these redirect addresses with Microsoft and Zoho: {{ redirects|join:", " }}.</p>{% endif %}</div>
+{% endblock %}

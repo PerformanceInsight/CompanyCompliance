@@ -1,0 +1,1 @@
+{% if run and next_key and m.status == 'in_progress' %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row" style="margin-top:14px;justify-content:flex-end">{% csrf_token %}<input type="hidden" name="act" value="go"><input type="hidden" name="to" value="{{ next_key }}"><button class="btn">Next</button></form>{% endif %}

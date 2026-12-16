@@ -1,0 +1,13 @@
+{% extends "core/base.html" %}{% block title %}Actions and Risks{% endblock %}
+{% block content %}
+<div class="between"><div><h1>Actions and Risks</h1><p class="sub">One register of the actions, risks, issues and decisions from your meetings.</p></div><a class="btn ghost" href="{% url 'cadence:landing' %}">Meetings</a></div>
+<form class="filters" method="get">
+  <label>Show<select name="show" onchange="this.form.submit()"><option value="mine"{% if show == 'mine' %} selected{% endif %}>Mine, open</option><option value="open"{% if show == 'open' %} selected{% endif %}>All open</option><option value="overdue"{% if show == 'overdue' %} selected{% endif %}>Overdue</option><option value="all"{% if show == 'all' %} selected{% endif %}>Everything</option></select></label>
+  <label>Kind<select name="kind" onchange="this.form.submit()"><option value="">All kinds</option>{% for k, l in kinds %}<option value="{{ k }}"{% if k == kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <noscript><button class="btn sm ghost">Show</button></noscript></form>
+<div class="tbl"><table class="stack"><thead><tr><th>ID</th><th>Item</th><th>Responsible</th><th>Due</th><th>Rating</th><th>Status</th></tr></thead><tbody>
+{% for i in items %}<tr><td><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> <a href="{% url 'cadence:item' i.pk %}">{{ i.code }}</a></td>
+<td><a href="{% url 'cadence:item' i.pk %}">{{ i.title }}</a><div class="small muted">{{ i.home_meeting }}</div></td><td>{{ i.responsible|default:"–" }}</td>
+<td class="{% if i.due_date and i.due_date < today and i.is_open %}neg{% endif %}">{{ i.due_date|date:"j M Y"|default:"–" }}</td><td>{% include "cadence/_rating.html" with r=i.rating %}</td><td>{{ i.get_status_display }}</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">Nothing to show.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

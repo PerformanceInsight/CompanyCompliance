@@ -1,0 +1,67 @@
+<div class="card">
+  <p class="small muted" style="margin-top:0">The {{ m.meeting_type }} type adds the fixed steps (recording notice, roll call, purpose and objectives{% if m.meeting_type.previous_minutes_step %}, previous minutes{% endif %}, General, Matters Arising{% if m.meeting_type.next_meeting_step %}, next meeting{% endif %}, close). You add and order the points inside Agenda, with sub-points down to 1.1.1. Matters Arising fills itself from the open items of earlier meetings when the agenda is sent.</p>
+  <div class="tbl"><table class="stack" id="agTable"><thead><tr><th>No.</th><th>Point</th><th>Presenter</th><th>Min</th><th>Type</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="between" style="margin-top:10px"><button type="button" class="btn ghost" id="agAdd">+ Add Point</button><span class="small" id="agTotal"></span></div>
+  <form method="post" action="{% url 'cadence:agenda_save' m.pk %}" id="agForm" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="rows" id="agRows">
+    <div class="row"><button class="btn">Save Agenda</button><span class="small muted" id="agDirty"></span></div></form>
+</div>
+{% for key, label, rows in sections %}{% if key == 'matters' and rows %}
+<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Matters Arising (from earlier meetings)</h3>
+  {% for it in rows %}<div class="li"><span class="num muted" style="min-width:44px">{{ it.no }}</span><div class="main"><b>{{ it.title }}</b></div></div>{% endfor %}
+  <p class="small muted">Refreshed from the open items each time the agenda is sent and when the room opens.</p></div>
+{% endif %}{% endfor %}
+<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Papers</h3>
+  {% for key, label, rows in sections %}{% for it in rows %}<div class="li"><span class="num muted" style="min-width:44px">{{ it.no }}</span><div class="main"><b>{{ it.title }}</b><div class="m">{% for d in it.docs %}<a class="att" href="{% url 'document' d.pk %}?inline=1" target="_blank">{% include "core/_icon.html" with n="clip" %} {{ d.original_name }}</a> {% endfor %}</div></div>
+    <form method="post" enctype="multipart/form-data" action="{% url 'cadence:agenda_attach' m.pk it.pk %}" class="row small">{% csrf_token %}<input type="file" name="file" required aria-label="Paper for {{ it.title }}"><button class="btn sm ghost">Attach</button></form></div>{% endfor %}{% endfor %}
+  <p class="small muted">Save the agenda before attaching papers to new points.</p></div>
+{{ editor_rows|json_script:"agData" }}{{ editor_people|json_script:"agPeople" }}{{ editor_kinds|json_script:"agKinds" }}
+<script>
+(function () {
+  var rows = JSON.parse(JSON.parse(document.getElementById("agData").textContent));
+  var people = JSON.parse(JSON.parse(document.getElementById("agPeople").textContent));
+  var kinds = JSON.parse(JSON.parse(document.getElementById("agKinds").textContent));
+  var booked = {{ m.booked_minutes }}, fixed = {{ fixed_minutes }};
+  var body = document.querySelector("#agTable tbody"), dirty = false;
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function numbers() { var c = [0, 0, 0]; return rows.map(function (r) { c[r.level - 1]++; for (var k = r.level; k < 3; k++) c[k] = 0; return c.slice(0, r.level).join("."); }); }
+  function fix() { for (var i = 0; i < rows.length; i++) { var max = i === 0 ? 1 : rows[i - 1].level + 1; if (rows[i].level > max) rows[i].level = max; if (rows[i].level < 1) rows[i].level = 1; } }
+  function opt(list, val, empty) { return (empty ? '<option value="">' + empty + "</option>" : "") + list.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
+  function draw() {
+    fix(); var no = numbers(), total = 0;
+    body.innerHTML = rows.map(function (r, i) {
+      total += +r.minutes || 0;
+      return '<tr><td class="num" style="padding-left:' + (r.level * 10) + 'px">' + no[i] + '</td>' +
+        '<td><input data-f="title" data-i="' + i + '" value="' + esc(r.title) + '" style="width:100%" aria-label="Point ' + no[i] + '">' + (r.fixed ? '<div class="small muted">fixed point of the type</div>' : "") + "</td>" +
+        '<td><select data-f="presenter" data-i="' + i + '" aria-label="Presenter">' + opt(people.map(function (p) { return [p.id, p.name]; }), r.presenter, "–") + "</select></td>" +
+        '<td><input type="number" min="0" max="600" data-f="minutes" data-i="' + i + '" value="' + esc(r.minutes) + '" style="width:72px" aria-label="Minutes"></td>' +
+        '<td><select data-f="kind" data-i="' + i + '" aria-label="Type">' + opt(kinds, r.kind) + "</select></td>" +
+        '<td class="btns" style="white-space:nowrap"><button type="button" class="btn sm ghost" data-a="up" data-i="' + i + '" aria-label="Move up">↑</button> <button type="button" class="btn sm ghost" data-a="down" data-i="' + i + '" aria-label="Move down">↓</button> ' +
+        (r.level > 1 ? '<button type="button" class="btn sm ghost" data-a="out" data-i="' + i + '" title="Make it a main point">←</button> ' : "") +
+        (r.level < 3 && i > 0 ? '<button type="button" class="btn sm ghost" data-a="in" data-i="' + i + '" title="Make it a sub-point">→</button> ' : "") +
+        (r.level < 3 ? '<button type="button" class="btn sm ghost" data-a="sub" data-i="' + i + '">+ Sub</button> ' : "") +
+        (r.fixed || r.locked ? "" : '<button type="button" class="btn sm danger" data-a="del" data-i="' + i + '" aria-label="Remove">×</button>') + "</td></tr>";
+    }).join("") || '<tr><td colspan="6" class="muted">No points yet. Add the first one.</td></tr>';
+    var t = document.getElementById("agTotal");
+    t.innerHTML = "<b>" + (total + fixed) + " of " + booked + " minutes planned</b> (" + fixed + " for the fixed steps)";
+    t.className = "small " + (total + fixed > booked ? "neg" : "muted");
+    document.getElementById("agDirty").textContent = dirty ? "Not saved yet." : "";
+  }
+  function block(i) { var end = i + 1; while (end < rows.length && rows[end].level > rows[i].level) end++; return end; }
+  body.addEventListener("input", function (e) { var f = e.target.dataset.f; if (!f) return; rows[+e.target.dataset.i][f] = e.target.value; dirty = true; document.getElementById("agDirty").textContent = "Not saved yet."; });
+  body.addEventListener("change", function (e) { if (e.target.dataset.f === "minutes") draw(); });
+  body.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-a]"); if (!b) return; var i = +b.dataset.i, a = b.dataset.a, end = block(i), chunk;
+    if (a === "up" && i > 0) { var p = i - 1; while (p > 0 && rows[p].level > rows[i].level) p--; chunk = rows.splice(i, end - i); rows.splice.apply(rows, [p, 0].concat(chunk)); }
+    if (a === "down" && end < rows.length) { var nEnd = block(end); chunk = rows.splice(i, end - i); rows.splice.apply(rows, [nEnd - chunk.length, 0].concat(chunk)); }
+    if (a === "in") for (var k = i; k < end; k++) rows[k].level = Math.min(3, rows[k].level + 1);
+    if (a === "out") for (var k2 = i; k2 < end; k2++) rows[k2].level = Math.max(1, rows[k2].level - 1);
+    if (a === "sub") rows.splice(end, 0, {id: "", title: "", level: rows[i].level + 1, presenter: "", minutes: 5, kind: "discussion"});
+    if (a === "del") rows.splice(i, end - i);
+    dirty = true; draw();
+  });
+  document.getElementById("agAdd").addEventListener("click", function () { rows.push({id: "", title: "", level: 1, presenter: "", minutes: 10, kind: "discussion"}); dirty = true; draw(); var ins = body.querySelectorAll('input[data-f="title"]'); if (ins.length) ins[ins.length - 1].focus(); });
+  document.getElementById("agForm").addEventListener("submit", function () { document.getElementById("agRows").value = JSON.stringify(rows); dirty = false; });
+  window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  draw();
+})();
+</script>

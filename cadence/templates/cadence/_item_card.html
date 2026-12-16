@@ -1,0 +1,17 @@
+{% load pi_text %}<div class="it{% if i.pk in problem_ids %} bad{% endif %}{% if i.status == 'tabled' %} new{% endif %}">
+  <div class="h"><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span><span class="t">{{ i.title }}</span>{% if i.status == 'tabled' %}<span class="pill soon">New, needs review</span>{% else %}{% include "cadence/_rating.html" with r=i.rating %}{% endif %}</div>
+  <div class="m">{{ i.code }}{% if i.status == 'tabled' %} · tabled by {{ i.tabled_by|default:"–" }} · the meeting agrees the rating, owner and date together{% else %} · {% if i.responsible %}{{ i.responsible }}{% elif i.kind != 'decision' %}<b class="neg">No responsible person</b>{% else %}–{% endif %}{% if i.kind == 'action' or i.kind == 'risk' %} · {% if i.due_date %}{% if i.kind == 'risk' %}review{% else %}due{% endif %} {{ i.due_date|date:"j M Y" }}{% else %}<b class="neg">No date</b>{% endif %}{% endif %} · {{ i.get_status_display }}{% endif %}{% if i.home_meeting_id != m.pk %} · from {{ i.home_meeting }}{% endif %}{% if i.deferred %} · <b>deferred to the next meeting</b>{% endif %}{% if i.requires_resolution %} · needs a resolution{% endif %}</div>
+  {% if i.progress %}<div class="m">Latest: {{ i.progress }}</div>{% endif %}
+  {% for pi, missing in problems %}{% if pi.pk == i.pk %}<div class="m neg">Missing: {{ missing|join:", " }}</div>{% endif %}{% endfor %}
+  {% if run and m.status == 'in_progress' %}<div class="row" style="margin-top:6px">
+    {% if i.home_meeting_id == m.pk %}
+      <a class="btn sm{% if i.status != 'tabled' %} ghost{% endif %}" href="?at={{ key }}&edit={{ i.pk }}#itemForm">{% if i.status == 'tabled' %}Confirm and Rate{% elif i.pk in problem_ids %}Fix{% else %}Edit{% endif %}</a>
+      <form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="at" value="{{ key }}"><input type="hidden" name="act" value="defer_item"><input type="hidden" name="item" value="{{ i.pk }}"><input type="hidden" name="deferred" value="{{ i.deferred|yesno:'0,1' }}"><button class="btn sm ghost">{% if i.deferred %}Deal With It Now{% else %}Defer to Next Meeting{% endif %}</button></form>
+      {% if i.status == 'tabled' %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="at" value="{{ key }}"><input type="hidden" name="act" value="dismiss_item"><input type="hidden" name="item" value="{{ i.pk }}"><button class="btn sm danger">Dismiss</button></form>{% endif %}
+    {% else %}
+      <form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row">{% csrf_token %}<input type="hidden" name="at" value="{{ key }}"><input type="hidden" name="act" value="carried_status"><input type="hidden" name="item" value="{{ i.pk }}">
+        <select name="status" aria-label="Status of {{ i.code }}">{% for s, l in i.status_choices %}<option value="{{ s }}"{% if s == i.status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+        <input name="progress" value="{{ i.progress }}" placeholder="Update" aria-label="Update on {{ i.code }}" style="min-width:160px"><button class="btn sm ghost">Save</button></form>
+    {% endif %}
+  </div>{% endif %}
+</div>

@@ -1,0 +1,30 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Meetings{% endblock %}
+{% block content %}
+<div class="between"><div><h1>Meetings</h1><p class="sub">{% if current_node and not level_all %}{{ current_node }}{% if current_node.level == 'company' %} and its business units{% endif %}{% else %}All levels{% endif %}</p></div>
+  <div class="row">
+    <div class="seg" role="group" aria-label="View"><a class="btn sm {% if view != 'cal' %}{% else %}ghost{% endif %}" href="?view=list{% if type %}&type={{ type|urlencode }}{% endif %}{% if mine %}&mine=1{% endif %}">List</a><a class="btn sm {% if view == 'cal' %}{% else %}ghost{% endif %}" href="?view=cal{% if type %}&type={{ type|urlencode }}{% endif %}{% if mine %}&mine=1{% endif %}">Calendar</a></div>
+    <a class="btn ghost" href="{% url 'cadence:items' %}">Actions and Risks</a>
+    {% if can_add %}<a class="btn" href="{% url 'cadence:meeting_new' %}">+ New Meeting</a>{% endif %}
+  </div></div>
+<form class="filters" method="get"><input type="hidden" name="view" value="{{ view }}">{% if month %}<input type="hidden" name="month" value="{{ month|date:'Y-n' }}">{% endif %}
+  <label>Meeting type<select name="type" onchange="this.form.submit()"><option value="">All types</option>{% for t in types %}<option{% if t == type %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="mine" value="1"{% if mine %} checked{% endif %} onchange="this.form.submit()"> My meetings only</label>
+  <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="level" value="all"{% if level_all %} checked{% endif %} onchange="this.form.submit()"> All levels</label>
+  <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:8px"><input type="checkbox" name="cancelled" value="1"{% if show_cancelled %} checked{% endif %} onchange="this.form.submit()"> Show cancelled</label>
+  <noscript><button class="btn sm ghost">Show</button></noscript>
+</form>
+{% if view == 'cal' %}
+<div class="between" style="margin-bottom:10px"><div class="row"><a class="btn sm ghost" href="?view=cal&month={{ prev }}{% if type %}&type={{ type|urlencode }}{% endif %}{% if mine %}&mine=1{% endif %}" aria-label="Previous month">‹</a><b>{{ month_name }} {{ month.year }}</b><a class="btn sm ghost" href="?view=cal&month={{ next }}{% if type %}&type={{ type|urlencode }}{% endif %}{% if mine %}&mine=1{% endif %}" aria-label="Next month">›</a></div>
+  <div class="row small"><span class="pill info">Agenda sent</span><span class="pill missing">Draft</span><span class="pill soon">Awaiting approval or in progress</span><span class="pill valid">Closed</span></div></div>
+<div class="cal"><div class="dh">Mon</div><div class="dh">Tue</div><div class="dh">Wed</div><div class="dh">Thu</div><div class="dh">Fri</div><div class="dh">Sat</div><div class="dh">Sun</div>
+{% for day in days %}<div class="d{% if day.out %} out{% endif %}{% if day.today %} today{% endif %}"><span class="n">{{ day.d.day }}</span>{% for m in day.meetings %}<a class="ev {% for k, v in ev.items %}{% if k == m.status %}{{ v }}{% endif %}{% endfor %}" href="{% url 'cadence:meeting' m.pk %}" title="{{ m.title }} · {{ m.start|time:'H:i' }} · {{ m.location|default:m.get_venue_display }}">{{ m.start|time:"H:i" }} {{ m.title }}</a>{% endfor %}</div>{% endfor %}
+</div>
+{% else %}
+<div class="tbl"><table class="stack"><thead><tr><th>Date and Time</th><th>Meeting</th><th>Level</th><th>Chair</th><th>People</th><th>Status</th></tr></thead><tbody>
+<tr><td colspan="6" style="background:var(--th);font-weight:600;font-size:12px">Upcoming</td></tr>
+{% for m in upcoming %}{% include "cadence/_meeting_row.html" %}{% empty %}<tr><td colspan="6" class="muted">Nothing planned.{% if can_add %} <a href="{% url 'cadence:meeting_new' %}">Set up a meeting</a>.{% endif %}</td></tr>{% endfor %}
+<tr><td colspan="6" style="background:var(--th);font-weight:600;font-size:12px">Past</td></tr>
+{% for m in past %}{% include "cadence/_meeting_row.html" %}{% empty %}<tr><td colspan="6" class="muted">No past meetings yet.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

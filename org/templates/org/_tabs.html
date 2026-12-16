@@ -4,6 +4,8 @@
   {% if perms.access.manage_account_users %}<a href="{% url 'people' %}" class="{% if admin_section == 'people' %}on{% endif %}">People and Groups</a>{% endif %}
   {% if perms.org.view_impactmatrix %}<a href="{% url 'matrix' %}" class="{% if admin_section == 'matrix' %}on{% endif %}">Impact Matrix</a>{% endif %}
   {% if perms.org.view_setting %}<a href="{% url 'rules' %}" class="{% if admin_section == 'rules' %}on{% endif %}">Rules</a>{% endif %}
+  {% if perms.cadence.view_meetingtype %}<a href="{% url 'meeting_types' %}" class="{% if admin_section == 'types' %}on{% endif %}">Meeting Types</a>{% endif %}
+  {% if perms.cadence.view_calendarconnection %}<a href="{% url 'integrations' %}" class="{% if admin_section == 'integrations' %}on{% endif %}">Integrations</a>{% endif %}
   {% if perms.access.manage_account_users %}<a href="{% url 'security' %}" class="{% if admin_section == 'security' %}on{% endif %}">Security</a>
   <a href="{% url 'subscription' %}" class="{% if admin_section == 'licence' %}on{% endif %}">Licence</a>{% endif %}
 </div>

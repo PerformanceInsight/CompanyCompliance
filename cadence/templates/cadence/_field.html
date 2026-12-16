@@ -1,0 +1,1 @@
+<label for="{{ f.id_for_label }}">{{ f.label }}{{ f }}{% if f.help_text %}<span class="help">{{ f.help_text }}</span>{% endif %}{% if f.errors %}<span class="neg">{{ f.errors|join:" " }}</span>{% endif %}</label>
