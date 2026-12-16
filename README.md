@@ -45,7 +45,7 @@ must trust the certificate once; the script says how.
 ## On the Ubuntu server
 
     sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name or IP> [--port 8003] [--restore <folder>]
-    sudo ./scripts/ubuntu/update.sh
+    ./scripts/ubuntu/update.sh          # later updates, as yourself (not sudo)
 
 With `--port` the app is `https://<IP>:<port>` (for a server shared with other apps; check free ports with
 `sudo ss -ltnp`). The app runs in `/opt/pi-company-insight` as the service `pi-company`, with daily jobs at 07:00 and backups at
