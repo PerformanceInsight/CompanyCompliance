@@ -1,7 +1,7 @@
 {% extends "core/base.html" %}{% block title %}People and Groups{% endblock %}
 {% block content %}
 <h1>Admin</h1>
-<p class="sub">People, groups and roles, as in the other Performance Insight apps. {{ counted }} user{{ counted|pluralize }} with access.</p>
+<p class="sub">People, groups and roles, as in the other Performance Insight apps. {{ counted }} user{{ counted|pluralize }} counted for the licences (system administrators are not counted).</p>
 {% include "org/_tabs.html" %}
 <div class="between" style="margin-bottom:10px">
   <form method="get" class="row"><input name="q" value="{{ q }}" placeholder="Find a person" aria-label="Find a person"><button class="btn ghost">Find</button></form>
@@ -10,7 +10,7 @@
 <div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Works At</th><th>Uses</th><th>Roles</th><th>Two-Factor</th>{% if show_rates %}<th class="num">Cost Per Hour</th>{% endif %}<th>Access</th></tr></thead><tbody>
 {% for p in users %}
 <tr{% if not p.active %} class="dim"{% endif %}>
-  <td><a href="{% url 'person_edit' p.pk %}" class="row" style="gap:8px">{% if p.user %}{% include "core/_avatar.html" with person=p.user size=26 %}{% endif %}<b>{{ p.name }}</b></a><div class="small muted">{{ p.job_title|default:p.email }}</div></td>
+  <td><a href="{% url 'person_edit' p.pk %}" class="row" style="gap:8px;flex-wrap:nowrap">{% if p.user %}{% include "core/_avatar.html" with person=p.user size=26 %}{% endif %}<b>{{ p.name }}</b></a><div class="small muted">{{ p.job_title|default:p.email }}</div></td>
   <td>{{ p.home|default:"–" }}</td>
   <td>{% for m in modules %}{% if m.person_field == 'cadence_access' and p.cadence_access or m.person_field == 'compliance_access' and p.compliance_access %}<span class="pill info">{{ m.name }}</span> {% endif %}{% endfor %}</td>
   <td>{% for r in p.role_list %}<div class="small">{{ r }}</div>{% empty %}<span class="small muted">–</span>{% endfor %}</td>
