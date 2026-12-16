@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-time setup on a Mac: PostgreSQL, Python environment, database, administrator, first account.
 # Usage:  ./scripts/setup_mac.sh
-# Safe to run next to PI-Cashflow Management: it uses its own database (safety_compliance) and port (8001).
+# Safe to run next to PI-Cashflow Management: it uses its own database (company_insight) and port (8003).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PG=postgresql@16
@@ -22,19 +22,8 @@ brew services start $PG
 export PATH="$(brew --prefix $PG)/bin:$PATH"
 for i in $(seq 1 20); do pg_isready -q -h localhost && break; sleep 1; done
 
-if [ ! -d /Applications/LibreOffice.app ] && ! command -v soffice >/dev/null 2>&1; then
-  say "LibreOffice (turns Word and PowerPoint evidence into PDF)"
-  read -r -p "Install LibreOffice now with Homebrew (about 1 GB download)? [y/N] " ANSWER
-  if [[ "$ANSWER" =~ ^[Yy] ]]; then
-    brew install --cask libreoffice
-  else
-    echo "Skipped. Word and PowerPoint uploads are kept but get no PDF copy until LibreOffice is installed;"
-    echo "then run:  .venv/bin/python manage.py convert_evidence"
-  fi
-fi
-
-say "Creating the safety_compliance database"
-createdb -h localhost safety_compliance 2>/dev/null || echo "(database already exists)"
+say "Creating the company_insight database"
+createdb -h localhost company_insight 2>/dev/null || echo "(database already exists)"
 
 say "Creating the Python environment"
 PY="$(brew --prefix python@3.12)/bin/python3.12"
@@ -44,7 +33,7 @@ PY="$(brew --prefix python@3.12)/bin/python3.12"
 
 if [ ! -f .env ]; then
   say "Writing .env"
-  PORT=8001
+  PORT=8003
   HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s).local"
   IP="$(ipconfig getifaddr en0 2>/dev/null || true)"
   SECRET="$(.venv/bin/python -c 'import secrets;print(secrets.token_urlsafe(50))')"
@@ -75,4 +64,4 @@ if ! .venv/bin/python manage.py shell -c "from accounts.models import Account; i
 fi
 
 say "Done. Start the app with:  ./scripts/start.sh"
-echo "Daily expiry reminders: set EMAIL_HOST etc. in .env, then run ./scripts/install_daily_reminders.sh"
+echo "Daily jobs (alerts, clean-up): set EMAIL_HOST etc. in .env, then run ./scripts/install_daily_jobs.sh"

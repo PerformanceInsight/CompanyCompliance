@@ -1,18 +1,18 @@
 #!/bin/bash
-# Run the expiry reminders every day at 07:00 on this Mac (launchd). If the Mac is asleep at 07:00,
-# it runs when the Mac wakes up. Output goes to logs/reminders.log.
-# Usage:  ./scripts/install_daily_reminders.sh          (install or update)
-#         ./scripts/install_daily_reminders.sh remove   (stop the daily run)
+# Run the daily jobs (alerts and clean-up) every day at 07:00 on this Mac (launchd). If the Mac is asleep at 07:00,
+# it runs when the Mac wakes up. Output goes to logs/daily.log.
+# Usage:  ./scripts/install_daily_jobs.sh          (install or update)
+#         ./scripts/install_daily_jobs.sh remove   (stop the daily run)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 APP_DIR="$(pwd)"
-LABEL=com.simpology.safety-compliance-tracker.reminders
+LABEL=com.simpology.company-insight.daily
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 
 launchctl unload "$PLIST" 2>/dev/null || true
 if [ "${1:-}" = "remove" ]; then
   rm -f "$PLIST"
-  echo "Daily reminders stopped."
+  echo "Daily jobs stopped."
   exit 0
 fi
 
@@ -28,13 +28,13 @@ cat > "$PLIST" <<EOF
   <array>
     <string>$APP_DIR/.venv/bin/python</string>
     <string>manage.py</string>
-    <string>send_reminders</string>
+    <string>daily_jobs</string>
   </array>
   <key>StartCalendarInterval</key><dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>0</integer></dict>
-  <key>StandardOutPath</key><string>$APP_DIR/logs/reminders.log</string>
-  <key>StandardErrorPath</key><string>$APP_DIR/logs/reminders.log</string>
+  <key>StandardOutPath</key><string>$APP_DIR/logs/daily.log</string>
+  <key>StandardErrorPath</key><string>$APP_DIR/logs/daily.log</string>
 </dict>
 </plist>
 EOF
 launchctl load "$PLIST"
-echo "Daily reminders scheduled for 07:00. Test now with:  .venv/bin/python manage.py send_reminders --dry-run"
+echo "Daily jobs scheduled for 07:00. Test now with:  .venv/bin/python manage.py daily_jobs"

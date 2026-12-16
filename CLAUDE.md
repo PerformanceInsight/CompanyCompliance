@@ -1,0 +1,91 @@
+# Cadence & Compliance Insight
+
+One platform, two separately licensed modules on a shared core: **Cadence Insight** (meetings, URL namespace
+`cadence`, `/meetings/`) and **Company Compliance Insight** (namespace `compliance`, `/compliance/`).
+Owner: Johann Kruger (Simpology / Performance Insight). Approved design, UI flow and release 1 build plan are
+Claude artifacts (design https://claude.ai/artifact/Q2uEYffBhzrehTkyQVY6UP, build plan
+https://claude.ai/artifact/1vaPzRChd2qfBwzQPnAhbp, signed-off prototype https://claude.ai/artifact/NCtU2sBgzx78q5QE7aXwFX).
+Read the design before changing the data model.
+
+Started (Dec 2026) from Safety Compliance Insight (`SimpologyGroup/safety-compliance-insight`, "SCI"): security,
+tenancy, licences, emails, scripts and look come from there. When in doubt, do it the SCI way.
+
+## Stack and how to run
+
+- Django 5.2, PostgreSQL 16, django-tenants, waitress, server-rendered templates + vanilla JS. Project package
+  `insight_site`. Port **8003** (Cash Flow 8000, SCI 8001, Licensing 8002), database `company_insight`.
+- Python: always `.venv/bin/python manage.py ...`.
+- Tests: `.venv/bin/python manage.py collectstatic --noinput -v0 && .venv/bin/python manage.py test` (all must
+  pass before a commit).
+- Migrations: `makemigrations <app>`, then `migrate_schemas --shared` and `migrate_schemas --tenant`. Never plain
+  `migrate`.
+- Production (Ubuntu 24.04, `scripts/ubuntu/setup_ubuntu.sh`): `/opt/pi-company-insight`, system user `picompany`,
+  systemd `pi-company` (waitress 127.0.0.1:18003), timers `pi-company-daily` 07:00 (`manage.py daily_jobs`) and
+  `pi-company-backup` 22:30, Caddy `tls internal`. Hosting: Johann's office now, xneelo (SA) later. Keep the scripts
+  working on Mac and Ubuntu.
+
+## Multi-tenancy (most important rule)
+
+- Every subscribing organisation is an **Account** with its own schema. One account holds many companies.
+- `SHARED_APPS` (public): `accounts` (User, Account, Subscription, AccountMembership, SecurityEvent, 2FA), sessions.
+  `TENANT_APPS`: `access` (groups, roles), `org` (core), `records` (documents, notifications, audit), `cadence`,
+  `compliance`.
+- Never query across accounts, never store an account's data in a shared table, never FK from a shared table to a
+  tenant table. Tenant tables may FK to `accounts.User`.
+- Business views use `@account_required` (`core.views`). Tests: `TenantTestCase`; class-level
+  `override_settings` is not applied there, enable it in `setUp`. Create accounts from the public schema only.
+- `manage.py create_account "Name" --schema name --company "Co (Pty) Ltd" --admin <username>`: makes the schema,
+  first company, default groups/roles, a Person per member and the admin's company-admin role.
+
+## Modules and licences (`core/modules.py`, `core/licence.py`, `core/plan.py`)
+
+- `modules.MODULES`: key, product, app key (`settings.LICENSING_MODULES`, from `.env`), logo and the Person flag
+  that gives access (`cadence_access`, `compliance_access`). The section's module decides brand and logo.
+- One `Subscription` per account **per module** (unique `account, module`), filled only from PI - Licensing
+  Service certificates (products `pi-cadence`, `pi-company-compliance`). Same rules as SCI: no licence = the
+  module's free licence (`fall_back`); a lapse moves to free; never delete, never lock out. Over a limit = that
+  module read-only (`ReadOnlyMiddleware` blocks POSTs only in that module's namespace; Admin stays open).
+- Limits: `companies` (active companies, counted for every module) and `users` (active Person users with that
+  module's access). Guards: `check_room` in pre_save signals on OrgNode and Person.
+- Admin › Licence (`/admin/licence/`, url name `subscription`) is SCI's Subscription page per module: Check Now,
+  counts, Organisation, Find Licences by Email (6-digit code), Use This Licence, Upload `.pilic`.
+- `pi-license` is pinned to a commit of SimpologyGroup/pi-licensing-service. Do not change that repo from here.
+
+## Shared core (`org`, `records`)
+
+- Org tree `OrgNode` (materialised `path`, `depth`): release 1 levels company > business unit (`CHILD_LEVELS`);
+  deeper levels later by adding a level, not a table. `subtree()`, `chain()`, `company`. Companies have a
+  `CompanyProfile` (registration, country, year end, registered office) and use a `CountryPack` (ZA v1 in
+  `org/country_packs.py`, versioned, loaded by migration 0002).
+- Rules (`org/rules.py`): every setting is a `Rule` in `RULES`. `resolve(name, node)` = lowest level set → up the
+  tree → country pack → default. `company_only` rules can't be set on a business unit. Add new settings there.
+- Impact matrix (`ImpactMatrix`, `org/matrix.py`): 5×5 default, any size up to 6×6, labels and bands per company,
+  business units may override. Saving makes a new version; ratings must store the version they used.
+- People (`Person`): users (linked to a login) and external parties (no login, never counted, can't sign or hold a
+  role). `hourly_rate` only with `org.view_rates` (Administrators). Invitations: `org/invite.py`, signed token
+  that dies once the password is set or after `INVITE_DAYS`.
+- Roles at levels (`RoleAssignment`: company admin, manager, compliance group) apply to the node and its subtree.
+  App permissions still come from `access` groups/roles as in SCI (`access/setup.py`; run
+  `manage.py refresh_default_roles` after adding models).
+- Documents (`records.Document`): files under `media/<schema>/`, SHA-256 kept, versions chain (`replaces`), never
+  deleted; served only by `records.views.download` after a permission and hash check.
+- Notifications (`records/notify.py`): every email goes through `notify.send` and is logged; links are deep links
+  `/go/<schema>/?to=/path` (`core.views.go`) so a user in several accounts lands in the right one.
+- Audit (`records/audit.py`, `AuditEvent` append-only): signals log every change in `AUDITED_APPS`; hidden values
+  (rates) log the field name only.
+
+## UI rules
+
+- Look = SCI + the signed-off prototype: CSS variables in `core/templates/core/_css.html` (light/dark, never
+  hard-code a colour), `.card .btn .pill .tbl`, icons in `core/_icon.html`. Left menu on desktop, collapsible to
+  an icon rail (`localStorage.side`); bottom tabs on phones. Level switcher in the header (`request.org_node`).
+- `/admin/` is the customer's Admin area (our screens). Django admin is **Setup** at `/setup/`, for system
+  administrators only.
+- Proper case for page titles and column headings (`proper` filter, `core/templatetags/pi_text.py`). Plain, short
+  South African English. App and module names come from settings (`APP_NAME`, `CADENCE_NAME`, `COMPLIANCE_NAME`).
+
+## Working style
+
+- Thin vertical slices (model → admin → screen → test); a test for every business rule and for account separation.
+- GitHub: `performanceinsight/companycompliance` (private). Work on a branch with a pull request for Johann.
+- Never commit `.env` or keys.

@@ -1,19 +1,19 @@
 #!/bin/bash
-# Install Safety Compliance Insight on an Ubuntu 24.04 server, as an always-on service with HTTPS.
+# Install Cadence & Compliance Insight on an Ubuntu 24.04 server, as an always-on service with HTTPS.
 #
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name>                        a new, empty installation
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name> --restore <folder>     with the data from the Mac
 #
-# <server-name> is the name colleagues type, e.g. safety.simpology.local, set up in the office DNS or router.
-# <folder> is what ./scripts/export_for_move.sh made on the Mac (safety.dump, media.tar.gz, settings.env).
-# Run it from the app folder, ideally /opt/pi-safety-compliance-tracker. Safe to run again: it skips what is done.
+# <server-name> is the name colleagues type, e.g. insight.simpology.local, set up in the office DNS or router.
+# <folder> is what ./scripts/export_for_move.sh made on the Mac (insight.dump, media.tar.gz, settings.env).
+# Run it from the app folder, ideally /opt/pi-company-insight. Safe to run again: it skips what is done.
 #
 # What it sets up:
-#   - packages: PostgreSQL 16, Python 3.12, LibreOffice (no screen), Caddy (HTTPS), firewall
-#   - a system user "pisafety" that runs the app; it may write only media/, logs/, backups/ and staticfiles/
-#   - the database safety_compliance (owned by pisafety, reached through the local socket, no password)
+#   - packages: PostgreSQL 16, Python 3.12, Caddy (HTTPS), firewall
+#   - a system user "picompany" that runs the app; it may write only media/, logs/, backups/ and staticfiles/
+#   - the database company_insight (owned by picompany, reached through the local socket, no password)
 #   - .env with a new secret key and the server's name and address
-#   - systemd: pi-safety (the app, starts with the server), daily reminders at 07:00, backups at 22:30
+#   - systemd: pi-company (the app, starts with the server), daily jobs at 07:00, backups at 22:30
 #   - Caddy on ports 80 and 443 with its own certificate authority; http://<server-name>/certificate hands out
 #     the certificate colleagues install once
 #   - firewall (ufw): only SSH, 80 and 443 open, plus Remote Desktop (3389) if it is in use;
@@ -22,10 +22,10 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run with sudo: sudo $0 $*"; exit 1; }
 cd "$(dirname "$0")/../.."
 APP_DIR="$(pwd)"
-APP_USER=pisafety
-APP_HOME=/var/lib/pi-safety
-APP_PORT=18001
-DB=safety_compliance
+APP_USER=picompany
+APP_HOME=/var/lib/pi-company
+APP_PORT=18003
+DB=company_insight
 OWNER="${SUDO_USER:-root}"          # owns the code and runs git pull; the app itself runs as $APP_USER
 
 NAME="${1:-}"
@@ -34,7 +34,7 @@ shift
 RESTORE=""
 if [ "${1:-}" = "--restore" ]; then
   RESTORE="$(cd "${2:?--restore needs the folder made by export_for_move.sh}" && pwd)"
-  for f in safety.dump media.tar.gz; do [ -f "$RESTORE/$f" ] || { echo "$RESTORE/$f is missing"; exit 1; }; done
+  for f in insight.dump media.tar.gz; do [ -f "$RESTORE/$f" ] || { echo "$RESTORE/$f is missing"; exit 1; }; done
 fi
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 say() { printf "\n\033[1m==> %s\033[0m\n" "$1"; }
@@ -45,11 +45,10 @@ HAVE_SYSTEMD=0; [ -d /run/systemd/system ] && HAVE_SYSTEMD=1
 say "Time zone: Africa/Johannesburg"
 if [ $HAVE_SYSTEMD = 1 ]; then timedatectl set-timezone Africa/Johannesburg; fi
 
-say "Installing packages (PostgreSQL, Python, LibreOffice, Caddy, firewall)"
+say "Installing packages (PostgreSQL, Python, Caddy, firewall)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq postgresql python3 python3-venv git curl gnupg ufw fonts-dejavu fonts-liberation \
-  libreoffice-writer-nogui libreoffice-impress-nogui >/dev/null
+apt-get install -y -qq postgresql python3 python3-venv git curl gnupg ufw fonts-dejavu fonts-liberation >/dev/null
 if ! command -v caddy >/dev/null; then
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
     | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -64,11 +63,11 @@ id "$APP_USER" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$APP
 mkdir -p "$APP_HOME" && chown "$APP_USER:$APP_USER" "$APP_HOME"
 if ! sudo -u "$APP_USER" test -r "$APP_DIR/manage.py"; then
   echo "The user $APP_USER cannot read $APP_DIR (a home folder is private on Ubuntu)."
-  echo "Put the app in /opt/pi-safety-compliance-tracker (see the guide) and run this again from there."
+  echo "Put the app in /opt/pi-company-insight (see README) and run this again from there."
   exit 1
 fi
 for d in media logs backups staticfiles; do mkdir -p "$APP_DIR/$d"; chown -R "$APP_USER:$APP_USER" "$APP_DIR/$d"; done
-chmod 750 "$APP_DIR/media" "$APP_DIR/backups" "$APP_DIR/logs"   # evidence and backups: personal data
+chmod 750 "$APP_DIR/media" "$APP_DIR/backups" "$APP_DIR/logs"   # documents and backups: personal data
 
 say "Database $DB"
 [ $HAVE_SYSTEMD = 1 ] && systemctl enable --now postgresql >/dev/null
@@ -123,15 +122,15 @@ chown "$OWNER:$APP_USER" .env && chmod 640 .env   # holds the secret key and ema
 if [ -n "$RESTORE" ]; then
   if [ $NEW_DB = 1 ]; then
     say "Restoring the database from the Mac"
-    install -m 644 "$RESTORE/safety.dump" /tmp/pi-safety-restore.dump
-    as_app pg_restore --no-owner --no-acl --role="$APP_USER" -d "$DB" /tmp/pi-safety-restore.dump
-    rm -f /tmp/pi-safety-restore.dump
-    say "Restoring the evidence files"
+    install -m 644 "$RESTORE/insight.dump" /tmp/pi-company-restore.dump
+    as_app pg_restore --no-owner --no-acl --role="$APP_USER" -d "$DB" /tmp/pi-company-restore.dump
+    rm -f /tmp/pi-company-restore.dump
+    say "Restoring the uploaded documents"
     tar -xzf "$RESTORE/media.tar.gz" -C "$APP_DIR"
     chown -R "$APP_USER:$APP_USER" "$APP_DIR/media" && chmod -R o-rwx "$APP_DIR/media"
   else
     echo "The database already exists, so nothing was restored. To restore again, first remove it:"
-    echo "  sudo systemctl stop pi-safety && sudo -u postgres dropdb $DB"
+    echo "  sudo systemctl stop pi-company && sudo -u postgres dropdb $DB"
   fi
 fi
 
@@ -151,10 +150,10 @@ if ! manage shell -v 0 -c "from accounts.models import Account; import sys; sys.
   manage create_account "Simpology" --schema simpology --company "Simpology Solutions (Pty) Ltd" --admin "$ADMIN"
 fi
 
-say "Services: the app, daily reminders (07:00) and backups (22:30)"
-cat > /etc/systemd/system/pi-safety.service <<EOF
+say "Services: the app, daily jobs (07:00) and backups (22:30)"
+cat > /etc/systemd/system/pi-company.service <<EOF
 [Unit]
-Description=Safety Compliance Insight
+Description=Cadence & Compliance Insight
 After=network.target postgresql.service
 Requires=postgresql.service
 
@@ -163,7 +162,7 @@ User=$APP_USER
 Group=$APP_USER
 WorkingDirectory=$APP_DIR
 Environment=HOME=$APP_HOME
-ExecStart=$APP_DIR/.venv/bin/waitress-serve --listen=127.0.0.1:$APP_PORT --threads=8 --trusted-proxy=127.0.0.1 "--trusted-proxy-headers=x-forwarded-for x-forwarded-proto x-forwarded-host" safety_site.wsgi:application
+ExecStart=$APP_DIR/.venv/bin/waitress-serve --listen=127.0.0.1:$APP_PORT --threads=8 --trusted-proxy=127.0.0.1 "--trusted-proxy-headers=x-forwarded-for x-forwarded-proto x-forwarded-host" insight_site.wsgi:application
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -200,27 +199,27 @@ Persistent=true
 WantedBy=timers.target
 EOF
 }
-job pi-safety-reminders "Safety Compliance Insight: expiry reminders" 07:00:00 \
-  "$APP_DIR/.venv/bin/python $APP_DIR/manage.py send_reminders"
-job pi-safety-backup "Safety Compliance Insight: backup" 22:30:00 "$APP_DIR/scripts/backup.sh"
+job pi-company-daily "Cadence & Compliance Insight: daily jobs" 07:00:00 \
+  "$APP_DIR/.venv/bin/python $APP_DIR/manage.py daily_jobs"
+job pi-company-backup "Cadence & Compliance Insight: backup" 22:30:00 "$APP_DIR/scripts/backup.sh"
 if [ $HAVE_SYSTEMD = 1 ]; then
   systemctl daemon-reload
-  systemctl enable --now pi-safety.service pi-safety-reminders.timer pi-safety-backup.timer >/dev/null
-  systemctl restart pi-safety.service
+  systemctl enable --now pi-company.service pi-company-daily.timer pi-company-backup.timer >/dev/null
+  systemctl restart pi-company.service
 fi
 
 say "HTTPS (Caddy)"
-mkdir -p /etc/caddy/conf.d /etc/caddy/pi-safety
-cat > /etc/caddy/conf.d/pi-safety.caddy <<EOF
-# Safety Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
+mkdir -p /etc/caddy/conf.d /etc/caddy/pi-company
+cat > /etc/caddy/conf.d/pi-company.caddy <<EOF
+# Cadence & Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
 https://$NAME${IP:+, https://$IP} {
 	tls internal
 	encode gzip
 	# also here: browsers that upgrade http:// to https:// on their own still get the certificate
 	handle /certificate {
-		root * /etc/caddy/pi-safety
+		root * /etc/caddy/pi-company
 		rewrite * /root.crt
-		header Content-Disposition "attachment; filename=\"Safety Compliance Insight - HTTPS Certificate.crt\""
+		header Content-Disposition "attachment; filename=\"Insight - HTTPS Certificate.crt\""
 		file_server
 	}
 	handle {
@@ -231,9 +230,9 @@ https://$NAME${IP:+, https://$IP} {
 http://$NAME${IP:+, http://$IP} {
 	# the certificate colleagues install once, so their browser trusts the app
 	handle /certificate {
-		root * /etc/caddy/pi-safety
+		root * /etc/caddy/pi-company
 		rewrite * /root.crt
-		header Content-Disposition "attachment; filename=\"Safety Compliance Insight - HTTPS Certificate.crt\""
+		header Content-Disposition "attachment; filename=\"Insight - HTTPS Certificate.crt\""
 		file_server
 	}
 	handle {
@@ -259,8 +258,8 @@ if [ $HAVE_SYSTEMD = 1 ]; then
   done
 fi
 if [ -f "$ROOT_CRT" ]; then
-  install -m 644 "$ROOT_CRT" /etc/caddy/pi-safety/root.crt
-  install -m 644 "$ROOT_CRT" "$APP_DIR/Safety Compliance Insight - HTTPS Certificate.crt"
+  install -m 644 "$ROOT_CRT" /etc/caddy/pi-company/root.crt
+  install -m 644 "$ROOT_CRT" "$APP_DIR/Insight - HTTPS Certificate.crt"
 fi
 
 if [ "${UFW:-1}" = 1 ] && command -v ufw >/dev/null && [ $HAVE_SYSTEMD = 1 ]; then
@@ -275,7 +274,7 @@ fi
 say "Done"
 echo "Address for colleagues:   https://$NAME${IP:+   (or https://$IP)}"
 echo "Certificate for their computers and phones (once):   http://$NAME/certificate"
-echo "Check:    systemctl status pi-safety     Logs:  journalctl -u pi-safety  and  $APP_DIR/logs/"
+echo "Check:    systemctl status pi-company     Logs:  journalctl -u pi-company  and  $APP_DIR/logs/"
 echo "Email:    sudo -u $APP_USER $APP_DIR/.venv/bin/python $APP_DIR/manage.py check_email you@example.com"
 echo "Updates:  ./scripts/ubuntu/update.sh"
 [ $HAVE_SYSTEMD = 1 ] || echo "(No systemd here: services, Caddy and the firewall were written but not started.)"

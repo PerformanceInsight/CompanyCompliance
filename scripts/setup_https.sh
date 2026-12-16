@@ -1,7 +1,7 @@
 #!/bin/bash
-# One-time: switch Safety Compliance Insight to HTTPS (encrypted) on this Mac.
+# One-time: switch Cadence & Compliance Insight to HTTPS (encrypted) on this Mac.
 # Installs Caddy, makes this Mac trust Caddy's certificates (asks for your Mac password), and turns on USE_HTTPS.
-# Afterwards the address is https://<this-mac>.local:8001 (same port). Run ./scripts/start.sh again.
+# Afterwards the address is https://<this-mac>.local:8003 (same port). Run ./scripts/start.sh again.
 # To switch back to plain http: set USE_HTTPS=0 in .env and restart.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,7 +19,7 @@ curl -sk https://localhost:18443 >/dev/null 2>&1 || true   # makes sure the cert
 caddy trust
 caddy stop >/dev/null 2>&1 || true
 
-PORT="$(grep -E '^PORT=' .env 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-8001}"
+PORT="$(grep -E '^PORT=' .env 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-8003}"
 HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s).local"
 
 set_env() {  # set_env KEY VALUE: replace the line in .env, or add it
@@ -37,10 +37,10 @@ set_env SITE_URL "https://$HOST:$PORT"
 
 # (caddy trust made it.) The root certificate colleagues install once on their computer or phone, so the browser trusts the app.
 ROOT="$HOME/Library/Application Support/Caddy/pki/authorities/local/root.crt"
-[ -f "$ROOT" ] && cp "$ROOT" "Safety Compliance Insight - HTTPS Certificate.crt"
+[ -f "$ROOT" ] && cp "$ROOT" "Insight - HTTPS Certificate.crt"
 
 say "Done"
 echo "Start the app again:  ./scripts/start.sh"
 echo "New address for colleagues:  https://$HOST:$PORT"
 echo "Each colleague's computer or phone must trust the certificate once (see README, 'HTTPS'):"
-echo "  give them the file 'Safety Compliance Insight - HTTPS Certificate.crt' from this folder."
+echo "  give them the file 'Insight - HTTPS Certificate.crt' from this folder."

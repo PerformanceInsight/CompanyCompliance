@@ -284,6 +284,15 @@ class ModuleLicenceTests(TenantTestCase):
         self.assertEqual(subs["cadence"].licence_id, "lic_free_cadence")
         self.assertIn("connection refused", subs["cadence"].last_error)
 
+    def test_daily_jobs_move_a_lapsed_licence_to_the_free_tier(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self.web().get("/")
+        self.service.held["lic_free2"] = ("boss@acme.co", "cadence-t1")
+        self.service.moved["lic_free_cadence"] = "lic_free2"   # the service says another licence is now in use
+        call_command("daily_jobs", stdout=StringIO())
+        self.assertEqual(self.subs()["cadence"].licence_id, "lic_free2")
+
     @override_settings(LICENSING_URL="")
     def test_licences_off_limit_nothing(self):
         c = self.web()
