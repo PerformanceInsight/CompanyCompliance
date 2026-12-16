@@ -40,6 +40,7 @@ from core import modules
 from core.views import account_required
 
 MANAGE_PERM = "access.manage_account_users"
+ONE = {"companies": "company", "users": "user"}
 COUNTERS = {
     "companies": "companies",
     "users": "users",
@@ -353,7 +354,8 @@ def check_room(counter, module=None, account=None, adding=1):
         used = usage(account, m.key)[counter]
         if used + adding > cap:
             raise LicenceLimitReached(
-                f"Your {m.name} licence ({sub.plan}) allows {cap} {COUNTERS[counter]}; you have {used}. "
+                f"Your {m.name} licence ({sub.plan}) allows {cap} {ONE[counter] if cap == 1 else COUNTERS[counter]}; "
+                f"you have {used}. "
                 f"An administrator can add a bigger licence on the Licence page.")
 
 

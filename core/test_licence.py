@@ -23,11 +23,15 @@ from org.services import create_company
 KEY = keys.generate()
 INSTALLATION = "inst1"
 PRODUCTS = {"cadence": "pi-cadence", "compliance": "pi-company-compliance"}
-TIERS = {  # plan: (name, limits)
-    "cadence-t1": ("Free", {"companies": 1, "users": 3}),
-    "cadence-t2": ("Starter", {"companies": 2, "users": 10}),
+TIERS = {  # plan: (name, limits), as agreed by Johann on 16 Dec 2026 (None = unlimited)
+    "cadence-t1": ("Free", {"companies": 1, "users": 5}),
+    "cadence-t2": ("Starter", {"companies": 2, "users": 25}),
+    "cadence-t3": ("Professional", {"companies": 4, "users": 100}),
+    "cadence-t4": ("Enterprise", {"companies": 10, "users": None}),
     "compliance-t1": ("Free", {"companies": 1, "users": 2}),
-    "compliance-t2": ("Starter", {"companies": 3, "users": 10}),
+    "compliance-t2": ("Starter", {"companies": 2, "users": 5}),
+    "compliance-t3": ("Professional", {"companies": 4, "users": 10}),
+    "compliance-t4": ("Enterprise", {"companies": 10, "users": None}),
 }
 MODULE_SETTINGS = {"cadence": {"product": "pi-cadence", "api_key": "pil_cad"},
                    "compliance": {"product": "pi-company-compliance", "api_key": "pil_cci"}}
@@ -222,7 +226,7 @@ class ModuleLicenceTests(TenantTestCase):
         c = self.web()
         c.get("/")   # free licences: one company each
         page = c.post("/admin/organisation/add-company/", {"name": "Second Co"}, follow=True)
-        self.assertContains(page, "allows 1 companies")
+        self.assertContains(page, "allows 1 company")
         connection.set_tenant(self.tenant)
         self.assertEqual(OrgNode.companies().count(), 1)
         connection.set_schema_to_public()
@@ -230,20 +234,33 @@ class ModuleLicenceTests(TenantTestCase):
         self.confirm(c)
         c.post("/admin/licence/", {"use": "lic_cci", "module": "compliance"})
         page = c.post("/admin/organisation/add-company/", {"name": "Second Co"}, follow=True)
-        self.assertContains(page, "Cadence Insight licence (Free) allows 1 companies")
+        self.assertContains(page, "Cadence Insight licence (Free) allows 1 company")
         c.post("/admin/licence/", {"use": "lic_cad", "module": "cadence"})
         page = c.post("/admin/organisation/add-company/", {"name": "Second Co"}, follow=True)
         self.assertContains(page, "Added Second Co")
 
     def test_users_count_per_module(self):
-        self.web().get("/")       # free: cadence 3 users, compliance 2
+        self.web().get("/")       # free: cadence 5 users, compliance 2
         self.add_user("ann", compliance=True)            # boss + ann use compliance: 2 of 2
         from core.licence import LicenceLimitReached
         with self.assertRaises(LicenceLimitReached):
             self.add_user("cat", compliance=True)
-        self.add_user("dan", compliance=False)           # cadence only: 3 of 3 cadence users
+        self.add_user("dan", compliance=False)
+        self.add_user("dee", compliance=False)
+        self.add_user("dot", compliance=False)           # cadence only: 5 of 5 cadence users
         with self.assertRaises(LicenceLimitReached):
             self.add_user("eve", compliance=False)
+
+    def test_enterprise_has_no_user_limit(self):
+        self.web().get("/")
+        self.service.held["lic_ent"] = ("boss@acme.co", "compliance-t4")
+        c = self.web()
+        self.confirm(c)
+        c.post("/admin/licence/", {"use": "lic_ent", "module": "compliance"})
+        self.assertEqual(self.subs()["compliance"].limits, {"companies": 10, "users": None})
+        for name in ["ann", "bob", "cat", "dan"]:   # past the free tier's 2 users
+            self.add_user(name, cadence=False, compliance=True)
+        self.assertEqual(licence.usage(self.tenant, "compliance")["users"], 5)
 
     def test_inactive_people_and_external_parties_do_not_count(self):
         self.web().get("/")
