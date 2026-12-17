@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meeting Room · {{ m.title }}</title>
+<script>
+/* Shown inside a frame by mistake (a browser that doesn't say it is a frame): show the room itself instead. */
+if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
+</script>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#14324a}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style>
+</head>
+<body>
+<!-- The room runs in this frame; the recorder lives in this outer page, so moving around the room never stops it. -->
+<iframe id="room" src="{{ frame_src }}" title="Meeting Room" allow="microphone; display-capture; screen-wake-lock"></iframe>
+<script>
+(function () {
+  var CSRF = "{{ csrf_token }}", PK = {{ m.pk }};
+  var URLS = {start: "{% url 'cadence:recording_start' m.pk %}", base: "{% url 'cadence:recording_status' m.pk %}"};
+  var CHUNK_MS = 5000, frame = document.getElementById("room");
+  var ctx = null, dest = null, mic = null, micPromise = null, micSource = null, call = null, recorder = null, wakeLock = null;
+  var recId = null, part = 0, seq = -1, pending = new Map(), sending = false, armed = false, closing = false, then = null;
+  var S = {phase: "idle", since: 0, error: "", call: false, queue: 0, log: []};
+  var canCall = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) &&
+                !/^((?!chrome|android|crios|edg).)*safari/i.test(navigator.userAgent) && !/firefox/i.test(navigator.userAgent);
+
+  function log(t) { S.log.push(new Date().toTimeString().slice(0, 8) + " " + t); if (S.log.length > 50) S.log.shift(); }
+  function tell() {
+    S.queue = pending.size;
+    try { if (frame.contentWindow && frame.contentWindow.recUpdate) frame.contentWindow.recUpdate(S); } catch (e) {}
+  }
+  function set(phase, error) { S.phase = phase; S.error = error || ""; if (phase === "recording") S.since = Date.now(); log(phase + (error ? ": " + error : "")); tell(); }
+  function post(url, body, type) {
+    var h = {"X-CSRFToken": CSRF}; if (type) h["Content-Type"] = type;
+    return fetch(url, {method: "POST", body: body, headers: h, credentials: "same-origin"});
+  }
+  function mime() {
+    var o = ["audio/webm;codecs=opus", "audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/ogg;codecs=opus", "audio/webm"];
+    for (var i = 0; i < o.length; i++) if (MediaRecorder.isTypeSupported(o[i])) return o[i];
+    return "";
+  }
+  function supported() {
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return "Browsers only allow the microphone on an https:// address. Open the app as https://" + location.host + ".";
+    if (!window.MediaRecorder) return "This browser can't record. Use Chrome, Edge or Safari.";
+    return "";
+  }
+  /* Must run inside a click (browsers only start sound after one). */
+  function context() {
+    if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); dest = ctx.createMediaStreamDestination(); }
+    if (ctx.state === "suspended") ctx.resume();
+  }
+  function openMic() {
+    if (mic) return Promise.resolve(mic);
+    if (!micPromise) micPromise = navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}})
+      .then(function (s) { mic = s; micSource = ctx.createMediaStreamSource(s); micSource.connect(dest); log("microphone: " + s.getAudioTracks()[0].label); return s; })
+      .catch(function (e) { micPromise = null; throw e; });
+    return micPromise;
+  }
+  function addCall() {
+    context();
+    return navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false},
+      systemAudio: "include", windowAudio: "system", selfBrowserSurface: "exclude", surfaceSwitching: "include"}).then(function (s) {
+      var a = s.getAudioTracks(), v = s.getVideoTracks()[0];
+      if (!a.length) { s.getTracks().forEach(function (t) { t.stop(); }); S.error = "No call audio was shared: tick “Share tab audio”."; tell(); return; }
+      if (v) v.stop();
+      call = new MediaStream(a); ctx.createMediaStreamSource(call).connect(dest);
+      a[0].onended = function () { S.call = false; tell(); };
+      S.call = true; S.error = ""; log("call audio: " + a[0].label); tell();
+    }).catch(function (e) { log("call audio: " + e.name); });
+  }
+  async function sendNext() {
+    if (sending) return; sending = true;
+    try {
+      while (pending.size) {
+        var n = Math.min.apply(null, Array.from(pending.keys())), item = pending.get(n);
+        try {
+          var r = await post(URLS.base + item.rec + "/chunk/" + n + "/", item.blob, item.blob.type || "application/octet-stream");
+          if (r.status === 409) { log("piece " + n + " refused"); pending.delete(n); continue; }
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          pending.delete(n);
+        } catch (e) { tell(); await new Promise(function (ok) { setTimeout(ok, 3000); }); }
+        tell();
+      }
+    } finally { sending = false; }
+  }
+  window.addEventListener("online", sendNext);
+
+  async function start() {
+    var bad = supported(); if (bad) { set("failed", bad); return; }
+    if (recorder && recorder.state === "recording") return;
+    try { context(); await openMic(); }
+    catch (e) { set("failed", "The microphone was not allowed. Allow it in the browser (address bar), then click Start Recording."); return; }
+    var type = mime(), r, j;
+    try { r = await post(URLS.start, new URLSearchParams({mime: type})); j = await r.json(); }
+    catch (e) { set("failed", "Couldn't reach the server to start recording."); return; }
+    if (!j.ok) { set("failed", j.error); return; }
+    recId = j.id; part = j.part; seq = -1; S.part = part;
+    var rid = recId;
+    recorder = new MediaRecorder(dest.stream, type ? {mimeType: type, audioBitsPerSecond: 64000} : {});
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) { seq += 1; pending.set(seq, {rec: rid, blob: e.data}); tell(); sendNext(); } };
+    recorder.onstop = async function () {
+      var last = seq;
+      while (pending.size) { await sendNext(); await new Promise(function (ok) { setTimeout(ok, 500); }); }
+      try { await post(URLS.base + rid + "/finish/", new URLSearchParams({last_seq: last})); } catch (e) { log("finish failed; the server saves it by itself"); }
+      recId = null; recorder = null;
+      if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+      var next = then; then = null;
+      if (next === "resume") start(); else set(next || "stopped");
+    };
+    recorder.start(CHUNK_MS);
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+    log("recording as " + recorder.mimeType);
+    set("recording");
+  }
+  function stopAs(next) {
+    if (!recorder || recorder.state !== "recording") { if (next !== "resume") set(next); return; }
+    then = next; set("saving"); recorder.stop();
+  }
+
+  window.cadenceRec = {
+    meeting: PK, state: S, canCall: canCall,
+    /* "Meeting Starts Now" was clicked: get the microphone (and call audio) now, record once the meeting is running. */
+    arm: function (withCall) {
+      if (supported()) return;
+      armed = true; context();
+      if (withCall && canCall && !S.call) addCall();
+      openMic().catch(function () {});
+    },
+    seen: function (status) {
+      if (status === "in_progress" && armed && !recorder && S.phase !== "stopped") { armed = false; start(); }
+      if (["closed", "adjourned", "cancelled"].indexOf(status) >= 0 && !closing) { closing = true; armed = false; stopAs("done"); }
+      tell();
+    },
+    start: function () { context(); start(); },
+    pause: function () { stopAs("paused"); },          /* a pause ends this part; Resume starts the next one */
+    resume: function () { context(); if (S.phase === "saving") then = "resume"; else start(); },
+    stop: function () { stopAs("stopped"); },
+    addCall: function () { addCall(); },
+    busy: function () { return !!recorder || pending.size > 0; }
+  };
+
+  /* Keep the address bar and tab title in step with the page in the frame. */
+  frame.addEventListener("load", function () {
+    try {
+      var u = new URL(frame.contentWindow.location.href); u.searchParams.delete("in");
+      history.replaceState(null, "", u.pathname + u.search + u.hash);
+      document.title = frame.contentDocument.title;
+    } catch (e) {}
+    tell();
+  });
+  /* The meeting may be closed by someone else or on another device. */
+  setInterval(function () {
+    if (!recorder) return;
+    fetch(URLS.base, {credentials: "same-origin"}).then(function (r) { return r.json(); })
+      .then(function (j) { window.cadenceRec.seen(j.status); }).catch(function () {});
+  }, 10000);
+  setInterval(tell, 1000);
+  window.addEventListener("beforeunload", function (e) { if (window.cadenceRec.busy()) { e.preventDefault(); e.returnValue = ""; } });
+})();
+</script>
+</body>
+</html>

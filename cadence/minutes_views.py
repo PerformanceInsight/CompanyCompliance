@@ -1,8 +1,8 @@
 """Screens for recording, the transcript and the minutes (rules in cadence/recording.py, transcribe.py and
 minutes.py).
 
-- Recorder window (`recorder`): opened from the meeting room by whoever runs it; it keeps recording while the room
-  page moves between steps. Chunks go to `recording_chunk`, Stop to `recording_finish`.
+- Recording: the recorder lives in the meeting room's outer page (`cadence/room_shell.html`, see `room.room`) and
+  starts with Meeting Starts Now. Chunks go to `recording_chunk`, Stop or Pause to `recording_finish`.
 - Transcript (`transcript`): everyone who may see the meeting; the people who run it name the speakers and can send
   a failed part again. PDF and text downloads.
 - Minutes (`minutes`): the draft for the people who run the meeting; reviewers (attendees, chair) from In review
@@ -25,12 +25,6 @@ def _ip(request):
 
 
 # ---------------------------------------------------------------- recording
-
-@module_view
-def recorder(request, pk):
-    m = get_meeting(request, pk, run=True)
-    return render(request, "cadence/recorder.html", {"m": m, "can_record": recording.can_record(m)})
-
 
 @module_view
 @require_POST

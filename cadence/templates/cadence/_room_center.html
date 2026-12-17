@@ -3,10 +3,9 @@
 <div class="card"><h2 style="margin-top:0">Recording Notice</h2>
   <div class="msg warning">Chair, please read: “This meeting is recorded and transcribed for the minutes. The recording is kept for {{ m.node.company|default:m.node }}'s retention period and then deleted.”</div>
   <div class="msg"><b>Before you start:</b> ask everyone in the room to mute their own laptops and phones on the call, so only the room device picks up sound. Other devices on the call in the same room cause echo.</div>
-  {% if run %}<div class="row" style="margin:10px 0"><button class="btn{% if rec.recording %} ghost{% endif %}" type="button" onclick="openRecorder()">{% include "core/_icon.html" with n="video" %} {% if rec.recording %}Show the Recorder{% else %}Open the Recorder{% endif %}</button>
-    <span class="small {% if rec.recording %}good{% else %}muted{% endif %}" data-rec-state>{% if rec.recording %}Recording now.{% else %}The recorder opens in its own small window: click Start Recording there (add the call's audio first for an online meeting), then give the notice.{% endif %}</span></div>{% endif %}
+  {% if run %}<p data-rec-state class="small {% if rec.recording %}good{% else %}muted{% endif %}">{% if rec.recording %}Recording now.{% else %}Not recording.{% endif %}</p>{% endif %}
   {% if m.notice_given %}<p class="good"><b>{% include "core/_icon.html" with n="check" %} Notice given</b> at {{ m.notice_given|time:"H:i" }}.</p>{% include "cadence/_next.html" %}
-  {% elif run %}<form method="post" onsubmit="return window.recLive || confirm('Nothing is being recorded yet. Give the notice anyway? Open the Recorder and click Start Recording first.')" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="notice"><button class="btn">Notice Given</button></form>{% endif %}
+  {% elif run %}<form method="post" onsubmit="return window.recLive || confirm('Nothing is being recorded. Give the notice anyway? Click Start Recording at the top first.')" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="notice"><button class="btn">Notice Given</button></form>{% endif %}
 </div>
 
 {% elif key == 'roll' %}
