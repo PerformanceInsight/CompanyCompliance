@@ -44,7 +44,10 @@
 {% endif %}
 {% if m.status == 'cancelled' %}<div class="msg warning">Cancelled{% if m.cancelled_reason %}: {{ m.cancelled_reason }}{% endif %}.</div>{% endif %}
 {% if m.status == 'adjourned' %}<div class="msg warning">Adjourned: {{ m.adjourned_reason }}</div>{% endif %}
-{% if m.status == 'closed' %}<div class="msg success">Closed at {{ m.actual_end|time:"H:i" }} after {{ m.actual_start|timesince:m.actual_end }}. Minutes, the recording and the transcript come with the next part of the build.</div>{% endif %}
+{% if m.status == 'closed' or m.status == 'adjourned' and m.actual_start %}<div class="msg{% if m.status == 'closed' %} success{% endif %}">{% if m.status == 'closed' %}Closed at {{ m.actual_end|time:"H:i" }} after {{ m.actual_start|timesince:m.actual_end }}.{% endif %}
+  {% if minutes_v %}Minutes: <b>{{ minutes_v.get_status_display }}</b> (version {{ minutes_v.number }}){% if minutes_v.sent_out %}, sent out {{ minutes_v.sent_out|date:"j M Y" }}{% endif %}.{% endif %}
+  {% if m.recording_on %}{{ t_state.text }}{% endif %}
+  <div class="row" style="margin-top:8px">{% if minutes_v and minutes_v.status != 'draft' or run %}<a class="btn sm" href="{% url 'cadence:minutes' m.pk %}">Minutes</a>{% endif %}{% if m.recording_on %}<a class="btn sm ghost" href="{% url 'cadence:transcript' m.pk %}">Transcript</a>{% endif %}</div></div>{% endif %}
 
 <div class="tabs">{% for k, l in tabs %}<a href="?tab={{ k }}" class="{% if tab == k %}on{% endif %}">{{ l }}{% if k == 'tabled' and tabled_points|length %} ({{ tabled_points|length }}){% endif %}</a>{% endfor %}</div>
 

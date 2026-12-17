@@ -3,6 +3,8 @@
 <div class="card"><h2 style="margin-top:0">Recording Notice</h2>
   <div class="msg warning">Chair, please read: “This meeting is recorded and transcribed for the minutes. The recording is kept for {{ m.node.company|default:m.node }}'s retention period and then deleted.”</div>
   <div class="msg"><b>Before you start:</b> ask everyone in the room to mute their own laptops and phones on the call, so only the room device picks up sound. Other devices on the call in the same room cause echo.</div>
+  {% if run %}<div class="row" style="margin:10px 0"><button class="btn{% if rec.recording %} ghost{% endif %}" type="button" onclick="openRecorder()">{% include "core/_icon.html" with n="video" %} {% if rec.recording %}Show the Recorder{% else %}Open the Recorder{% endif %}</button>
+    <span class="small {% if rec.recording %}good{% else %}muted{% endif %}" data-rec-state>{% if rec.recording %}Recording now.{% else %}The recorder opens in its own small window: allow the microphone, add the call's audio, Start Recording, then give the notice.{% endif %}</span></div>{% endif %}
   {% if m.notice_given %}<p class="good"><b>{% include "core/_icon.html" with n="check" %} Notice given</b> at {{ m.notice_given|time:"H:i" }}.</p>{% include "cadence/_next.html" %}
   {% elif run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="notice"><button class="btn">Notice Given</button></form>{% endif %}
 </div>
@@ -76,7 +78,8 @@
   </div>
   <div class="tbl"><table><thead><tr><th>Person</th><th>Attendance</th><th>Minutes There</th></tr></thead><tbody>{% for a in attendees %}<tr><td>{{ a.person }}</td><td>{{ a.get_attendance_display|default:"–" }}{% if a.minutes_late %}, {{ a.minutes_late }} min late{% endif %}{% if a.left_at %}, left {{ a.left_at|time:"H:i" }}{% endif %}</td><td class="num">{{ a.attended_minutes|default:"0" }}</td></tr>{% endfor %}</tbody></table></div>
   <h3>Register</h3>{% include "cadence/_register.html" with items=own_items %}
-  <p class="small muted">Minutes, the recording and the transcript follow in the next part of the build.</p>
+  <div class="row" style="margin-top:14px"><a class="btn" href="{% url 'cadence:minutes' m.pk %}">{% if run %}Minutes{% else %}Open the Minutes{% endif %}</a>{% if m.recording_on %}<a class="btn ghost" href="{% url 'cadence:transcript' m.pk %}">Transcript</a>{% endif %}</div>
+  {% if m.recording_on %}<p class="small muted">{{ t_state.text }}</p>{% endif %}
 {% else %}
   <h2 style="margin-top:0">Close Meeting</h2><p>Closing records the actual end time{% if m.recording_on %} and stops the recording{% endif %}. It is blocked while any action or risk lacks a responsible person, date or impact rating, or a tabled item hasn't been reviewed. Deferred items are left out.</p>
   {% if edit_item %}{% include "cadence/_item_form.html" %}{% endif %}

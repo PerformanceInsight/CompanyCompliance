@@ -1,16 +1,19 @@
 """Daily jobs (systemd timer pi-company-daily at 07:00, launchd on a Mac).
 
-Phase 2 has no alerts yet: it refreshes each account's licences, so a lapsed licence moves to the free tier
-even when nobody signs in. Compliance alerts, overdue actions and recording clean-up join here in later phases."""
+Per account: refresh the licences (a lapsed licence moves to the free tier even when nobody signs in), delete
+meeting recordings whose retention period is over (the transcript stays with the minutes), and a catch-up pass of
+the transcription worker. Compliance alerts and overdue actions join here in later phases."""
 from django.core.management.base import BaseCommand
+from django_tenants.utils import tenant_context
 
 from accounts.models import Account
 from core import licence
 from core import modules
+from cadence import recording, transcribe
 
 
 class Command(BaseCommand):
-    help = "Run the daily jobs for every account (licence check now; alerts and clean-up in later phases)."
+    help = "Run the daily jobs for every account (licences, recording clean-up, transcription catch-up)."
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="Show what would run, change nothing.")
@@ -19,10 +22,13 @@ class Command(BaseCommand):
         accounts = Account.objects.exclude(schema_name="public").filter(status=Account.ACTIVE)
         for account in accounts:
             if dry_run:
-                self.stdout.write(f"{account.name}: would check licences")
+                self.stdout.write(f"{account.name}: would check licences and delete expired recordings")
                 continue
             for module in modules.all_modules():
                 if module.api_key:
                     licence.refresh(account, module.key, force=True)
-            self.stdout.write(f"{account.name}: licences checked")
+            with tenant_context(account):
+                deleted = recording.delete_expired()
+                transcribe.run_once()
+            self.stdout.write(f"{account.name}: licences checked, {deleted} expired recording(s) deleted")
         self.stdout.write(self.style.SUCCESS(f"Daily jobs done for {accounts.count()} account(s)."))

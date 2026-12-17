@@ -24,6 +24,9 @@ manage collectstatic --noinput -v0
 say "Restarting"
 sudo systemctl daemon-reload  # picks up changed service or timer files, so systemd doesn't warn about them
 sudo systemctl restart pi-company
+sudo "$APP_DIR/scripts/ubuntu/install_worker.sh"   # the worker (transcripts) and ffmpeg; restarts the worker
 sleep 2
 systemctl is-active --quiet pi-company && echo "Running: $(git log -1 --format='%h %s')" \
   || { echo "The app did not start: see  journalctl -u pi-company -n 50"; exit 1; }
+systemctl is-active --quiet pi-company-worker \
+  || echo "The worker did not start: see  journalctl -u pi-company-worker -n 50"

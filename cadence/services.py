@@ -922,6 +922,10 @@ def adjourn(m, reason):
     now = timezone.now()
     _touch(m, status=Meeting.ADJOURNED, adjourned_reason=reason.strip()[:300] or "Quorum was not met.",
            actual_end=now)
+    if m.actual_start:
+        from cadence import minutes
+
+        minutes.start(m)
 
 
 @transaction.atomic
@@ -949,6 +953,9 @@ def close(m):
         a.save(update_fields=["attended_minutes", "rate"])
     _touch(m, status=Meeting.CLOSED, actual_end=end, man_minutes=int(total_min), cost=cost.quantize(Decimal("0.01")),
            current="close")
+    from cadence import minutes
+
+    minutes.start(m)   # the draft minutes start now (design: Minutes in progress automatically after close)
 
 
 def share_item(item, series, person):

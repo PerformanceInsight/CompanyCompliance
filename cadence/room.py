@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
-from cadence import access, services
+from cadence import access, recording, services, transcribe
 from cadence.models import AgendaItem, Attendee, Item, Meeting
 from cadence.views import _errors, get_meeting, module_view
 from org.models import ImpactMatrix, Person
@@ -82,6 +82,8 @@ def room(request, pk):
         "suggest_next": _suggest_next(m), "can_see_rates": request.user.has_perm("org.view_rates"),
         "edit_item": next((i for i in own_items + carried if str(i.pk) == request.GET.get("edit")), None),
         "capture": request.GET.get("capture") if request.GET.get("capture") in dict(Item.KINDS) else "",
+        "rec": recording.status(m) if m.recording_on else {"recording": False},
+        "t_state": transcribe.state(m) if m.finished else None,
     }
     return render(request, "cadence/room.html", ctx)
 

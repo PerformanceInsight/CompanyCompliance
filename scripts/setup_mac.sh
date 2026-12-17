@@ -18,6 +18,7 @@ fi
 say "Installing PostgreSQL and Python (Homebrew)"
 brew list $PG >/dev/null 2>&1 || brew install $PG
 brew list python@3.12 >/dev/null 2>&1 || brew install python@3.12
+brew list ffmpeg >/dev/null 2>&1 || brew install ffmpeg   # recordings: makes them seekable and measures them
 brew services start $PG
 export PATH="$(brew --prefix $PG)/bin:$PATH"
 for i in $(seq 1 20); do pg_isready -q -h localhost && break; sleep 1; done

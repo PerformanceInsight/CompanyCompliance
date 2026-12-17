@@ -575,3 +575,144 @@ class CalendarConnection(models.Model):
 
     def __str__(self):
         return f"{self.get_provider_display()} for {self.company}"
+
+
+class Recording(models.Model):
+    """One stretch of a meeting's audio, recorded in the secretary's browser (cadence/recording.py). Stopping and
+    starting again makes a new part. The browser uploads numbered 5-second chunks; finishing joins them into one
+    file under media/<schema>/recordings/. Each part is transcribed on its own (cadence/transcribe.py) and the
+    meeting's transcript puts the parts together. The audio is deleted after the company's retention period; the
+    transcript stays."""
+
+    RECORDING, SAVED, DELETED = "recording", "saved", "deleted"
+    STATUSES = [(RECORDING, "Recording"), (SAVED, "Saved"), (DELETED, "Deleted (retention period over)")]
+    # transcription
+    T_NONE, T_QUEUED, T_SENT, T_DONE, T_FAILED = "", "queued", "sent", "done", "failed"
+    T_STATUSES = [(T_NONE, "Not yet"), (T_QUEUED, "Waiting to be sent"), (T_SENT, "Being transcribed"),
+                  (T_DONE, "Transcribed"), (T_FAILED, "Failed")]
+
+    meeting = models.ForeignKey(Meeting, on_delete=models.PROTECT, related_name="recordings")
+    part = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=10, choices=STATUSES, default=RECORDING)
+    mime = models.CharField(max_length=80, blank=True)
+    started = models.DateTimeField(default=timezone.now)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    last_chunk_at = models.DateTimeField(null=True, blank=True)
+    chunks = models.PositiveIntegerField(default=0)
+    last_seq = models.IntegerField(default=-1, help_text="The browser's last chunk number (from Stop).")
+    missing = models.JSONField(default=list, blank=True, help_text="Chunk numbers that never arrived.")
+    file = models.CharField(max_length=300, blank=True, help_text="Under MEDIA_ROOT.")
+    bytes = models.PositiveBigIntegerField(default=0)
+    seconds = models.PositiveIntegerField(null=True, blank=True)
+    saved = models.DateTimeField(null=True, blank=True)
+    keep_until = models.DateField(null=True, blank=True)
+    deleted = models.DateTimeField(null=True, blank=True)
+    t_status = models.CharField("transcription", max_length=10, choices=T_STATUSES, default=T_NONE, blank=True)
+    t_id = models.CharField("transcription job", max_length=100, blank=True)
+    t_error = models.CharField(max_length=500, blank=True)
+    t_attempts = models.PositiveSmallIntegerField(default=0)
+    t_sent = models.DateTimeField(null=True, blank=True)
+    t_done = models.DateTimeField(null=True, blank=True)
+    t_deleted_at_provider = models.DateTimeField(null=True, blank=True,
+                                                 help_text="When the copy at the transcription service was deleted.")
+    utterances = models.JSONField(default=list, blank=True,
+                                  help_text="[{speaker, start, end, text}], times in milliseconds from the part's start.")
+    language = models.CharField(max_length=20, blank=True)
+    speakers = models.JSONField(default=dict, blank=True, help_text="Speaker label → name, set by the secretary.")
+
+    class Meta:
+        verbose_name = "recording"
+        verbose_name_plural = "recordings"
+        ordering = ["meeting", "part"]
+        constraints = [models.UniqueConstraint(fields=["meeting", "part"], name="one_recording_part_number")]
+
+    def __str__(self):
+        return f"Recording of {self.meeting}, part {self.part}"
+
+    @property
+    def live(self):
+        """Chunks arrived in the last 30 seconds."""
+        return (self.status == self.RECORDING and self.last_chunk_at is not None
+                and (timezone.now() - self.last_chunk_at).total_seconds() < 30)
+
+    def speaker_name(self, label):
+        return self.speakers.get(label) or f"Speaker {label}"
+
+
+class MinutesVersion(models.Model):
+    """The minutes of a meeting (design: Minutes approval and versioning). Draft (secretary) → In review (attendees
+    and chair comment until the deadline; the secretary accepts or rejects each comment) → Approved (chair; text
+    locked) → Signed (chair; PDF stored) → sent out with the transcript. Reopen on a signed version starts the next
+    version as a draft copy; the old one is Superseded. Old versions are read-only and never deleted."""
+
+    DRAFT, REVIEW, APPROVED, SIGNED, SUPERSEDED = "draft", "review", "approved", "signed", "superseded"
+    STATUSES = [(DRAFT, "Draft"), (REVIEW, "In review"), (APPROVED, "Approved"), (SIGNED, "Signed"),
+                (SUPERSEDED, "Superseded")]
+
+    meeting = models.ForeignKey(Meeting, on_delete=models.PROTECT, related_name="minutes_versions")
+    number = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=12, choices=STATUSES, default=DRAFT)
+    content = models.JSONField(default=dict, blank=True, help_text="The minutes: facts from the meeting and text.")
+    review_sent = models.DateTimeField(null=True, blank=True)
+    review_deadline = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    signed_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_ip = models.GenericIPAddressField(null=True, blank=True)
+    sign_method = models.CharField(max_length=20, blank=True, help_text="in_app (Zoho Sign comes later).")
+    pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    sent_out = models.DateTimeField(null=True, blank=True)
+    sent_out_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+")
+    sent_to = models.JSONField(default=list, blank=True, help_text="Emails the signed minutes went to.")
+    reopened_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    reopened_at = models.DateTimeField(null=True, blank=True)
+    reopen_reason = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "minutes version"
+        verbose_name_plural = "minutes versions"
+        ordering = ["meeting", "-number"]
+        constraints = [models.UniqueConstraint(fields=["meeting", "number"], name="one_minutes_version_number")]
+
+    def __str__(self):
+        return f"Minutes of {self.meeting}, version {self.number}"
+
+    @property
+    def editable(self):
+        return self.status == self.DRAFT
+
+    @property
+    def review_open(self):
+        return self.status == self.REVIEW and (self.review_deadline is None or timezone.now() <= self.review_deadline)
+
+
+class MinutesComment(models.Model):
+    """A reviewer's comment on draft minutes, on one section or on the whole. Only the secretary (and whoever runs
+    the meeting) sees them, unless the company rule minutes_comments_visible_to_all is on."""
+
+    OPEN, ACCEPTED, REJECTED = "open", "accepted", "rejected"
+    STATUSES = [(OPEN, "Open"), (ACCEPTED, "Accepted"), (REJECTED, "Rejected")]
+
+    version = models.ForeignKey(MinutesVersion, on_delete=models.CASCADE, related_name="comments")
+    person = models.ForeignKey("org.Person", on_delete=models.PROTECT, related_name="+")
+    section = models.CharField(max_length=40, blank=True, help_text="A section key, empty = the whole minutes.")
+    section_title = models.CharField(max_length=260, blank=True)
+    text = models.TextField()
+    status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
+    answer = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "minutes comment"
+        verbose_name_plural = "minutes comments"
+        ordering = ["created"]
+
+    def __str__(self):
+        return f"Comment by {self.person} on {self.version}"

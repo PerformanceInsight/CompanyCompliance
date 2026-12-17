@@ -8,5 +8,6 @@ backups/
 logs/
 .DS_Store
 logs-caddy.txt
+logs-worker.txt
 *.crt
 move-*/

@@ -126,3 +126,52 @@ def action_assigned(account, item):
                             f"From: {item.home_meeting.title}.",
                             f"Update it in {settings.CADENCE_NAME} when it moves on or is done."],
                 link=reverse("cadence:item", args=[item.pk]), button_text="Open the Action")
+
+
+def minutes_path(m):
+    return reverse("cadence:minutes", args=[m.pk])
+
+
+def minutes_review(account, version, people):
+    m = version.meeting
+    deadline = timezone.localtime(version.review_deadline)
+    for person in people:
+        if not person.email:
+            continue
+        chair = m.chair_id == person.pk
+        lines = [f"The draft minutes of {m.title} ({date_format(timezone.localtime(m.actual_start or m.start), 'j F Y')})"
+                 f" are ready for your review.",
+                 f"Please comment by {date_format(deadline, 'l j F Y')} at {deadline:%H:%M}."]
+        if chair:
+            lines.append("As chair you approve and sign them once the secretary has dealt with the comments.")
+        notify.send(account=account, email=person.email, person=person, kind="minutes_review",
+                    subject=f"Review the minutes: {m.title}", heading="Draft minutes for your review",
+                    greeting=f"Good day {person.first_name},", paragraphs=lines, link=minutes_path(m),
+                    button_text="Review the Minutes")
+
+
+def minutes_out(account, version, people, attachments, note="", has_transcript=True):
+    """The signed minutes with the transcript attached. Returns the people it was sent to."""
+    from records.models import Notification
+
+    m = version.meeting
+    day = date_format(timezone.localtime(m.actual_start or m.start), "j F Y")
+    sent = []
+    for person in people:
+        if not person.email:
+            continue
+        lines = [f"Attached are the signed minutes of {m.title} held on {day} (version {version.number})"
+                 + (", with the full transcript of the meeting." if has_transcript else ".")]
+        if note.strip():
+            lines.append(note.strip())
+        if has_transcript:
+            lines.append("The transcript is made automatically from the recording; the signed minutes are the "
+                         "official record.")
+        note_row = notify.send(account=account, email=person.email, person=person, kind="minutes_sent",
+                               subject=f"Minutes: {m.title}, {day}", heading=f"Minutes: {m.title}",
+                               greeting=f"Good day {person.first_name},", paragraphs=lines,
+                               link=minutes_path(m) if person.user_id else "", button_text="Open the Minutes",
+                               attachments=attachments)
+        if note_row.status == Notification.SENT:
+            sent.append(person)
+    return sent

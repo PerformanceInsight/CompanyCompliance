@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from cadence import access, services
+from cadence import access, services, transcribe
 from cadence.forms import AttendeeAddForm, MeetingForm, TablePointForm
 from cadence.models import AgendaItem, Attendee, Item, Meeting, MeetingType, TabledPoint
 from core import modules
@@ -243,6 +243,8 @@ def meeting(request, pk):
         "add_form": AttendeeAddForm(meeting=m), "can_see_rates": request.user.has_perm("org.view_rates"),
         "table_form": TablePointForm(agenda=agenda_flat),
         "quorum": m.meeting_type.quorum_text(),
+        "minutes_v": m.minutes_versions.order_by("-number").first() if m.finished else None,
+        "t_state": transcribe.state(m) if m.finished else None,
     }
     if ctx["can_see_rates"]:
         rate = sum((a.person.hourly_rate or 0) for a in attendees)
