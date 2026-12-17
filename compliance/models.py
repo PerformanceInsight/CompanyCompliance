@@ -46,7 +46,7 @@ class Requirement(models.Model):
                 (RESOLUTION, "Signed resolution"), (CONFIRMATION, "Written confirmation (no document)"),
                 (REPORT, "Register report")]
     REPORTS = [("directors", "Directors register"), ("securities", "Securities register"),
-               ("beneficial", "Beneficial ownership register")]
+               ("beneficial", "Beneficial ownership register"), ("mandates", "Mandates register")]
 
     node = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="requirements",
                              verbose_name="level", help_text="The company or business unit it applies to.")
@@ -362,6 +362,90 @@ class OwnershipLink(models.Model):
 
     def __str__(self):
         return f"{self.owner} holds {self.percent}% of {self.owned}"
+
+
+# ---------------------------------------------------------------- mandates
+
+class Mandate(models.Model):
+    """An authority the company gave: a bank mandate (who may sign or pay on an account), a delegation of authority,
+    a power of attorney. Dated like the other registers; with an unsigned resolution it is pending."""
+
+    BANK, AUTHORITY, ATTORNEY, OTHER = "bank", "authority", "attorney", "other"
+    KINDS = [(BANK, "Bank mandate"), (AUTHORITY, "Delegation of authority"), (ATTORNEY, "Power of attorney"),
+             (OTHER, "Other mandate")]
+    ANY_ONE, ANY_TWO, ALL, GROUPS = "any_one", "any_two", "all", "groups"
+    RULES = [(ANY_ONE, "Any one holder alone"), (ANY_TWO, "Any two holders together"),
+             (ALL, "All holders together"), (GROUPS, "As described (signing groups)")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="mandates",
+                                limit_choices_to={"level": "company"})
+    kind = models.CharField(max_length=10, choices=KINDS, default=BANK)
+    name = models.CharField(max_length=200, help_text="For example: FNB business cheque account, or Payments "
+                                                      "up to R 100 000.")
+    institution = models.CharField("bank or institution", max_length=120, blank=True)
+    reference = models.CharField("account or reference number", max_length=60, blank=True,
+                                 help_text="Shown only to people who may see party details.")
+    scope = models.TextField("what it covers", blank=True, help_text="Payments, signing contracts, opening "
+                                                                      "accounts ...")
+    limit = models.DecimalField("limit (R)", max_digits=14, decimal_places=2, null=True, blank=True,
+                                help_text="Empty = no limit.")
+    rule = models.CharField("who must sign", max_length=10, choices=RULES, default=ANY_TWO)
+    rule_note = models.CharField("signing rule details", max_length=300, blank=True,
+                                 help_text="For signing groups: for example, one of group A with one of group B.")
+    granted = models.DateField("in force from")
+    revoked = models.DateField("ended on", null=True, blank=True)
+    ended_reason = models.CharField(max_length=200, blank=True)
+    resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="mandates",
+                                   help_text="The resolution that gave it. Until it is signed the mandate is pending.")
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "mandate"
+        verbose_name_plural = "mandates register"
+        ordering = ["company", "kind", "name"]
+
+    def __str__(self):
+        return f"{self.name} ({self.company})"
+
+    @property
+    def pending(self):
+        return self.resolution_id is not None and self.resolution.status != "signed"
+
+
+class MandateHolder(models.Model):
+    """A person who may act under a mandate, from one day to another. A holder added by a resolution is pending
+    until it is signed."""
+
+    mandate = models.ForeignKey(Mandate, on_delete=models.PROTECT, related_name="holders")
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="mandates_held",
+                              limit_choices_to={"kind": "natural"}, verbose_name="person")
+    group = models.CharField("signing group", max_length=20, blank=True, help_text="For example A or B.")
+    capacity = models.CharField(max_length=100, blank=True, help_text="Director, financial manager ...")
+    added = models.DateField("from")
+    removed = models.DateField("until", null=True, blank=True)
+    resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="mandate_holders",
+                                   help_text="Optional. Until it is signed the holder is pending.")
+    notes = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "mandate holder"
+        verbose_name_plural = "mandate holders"
+        ordering = ["mandate", "group", "-added", "-id"]
+
+    def __str__(self):
+        return f"{self.party} on {self.mandate.name}"
+
+    @property
+    def pending(self):
+        return self.resolution_id is not None and self.resolution.status != "signed"
 
 
 # ---------------------------------------------------------------- packs

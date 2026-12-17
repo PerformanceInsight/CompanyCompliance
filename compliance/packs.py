@@ -24,6 +24,7 @@ SECTIONS = [
     ("securities", "Securities Register", "report"),
     ("beneficial", "Beneficial Ownership Register", "report"),
     ("organogram", "Ownership Organogram", "report"),
+    ("mandates", "Mandates Register", "report"),
     ("resolutions", "Resolution Register", "report"),
     ("signed_resolutions", "Signed Resolutions", "files"),
     ("signed_minutes", "Signed Minutes", "files"),

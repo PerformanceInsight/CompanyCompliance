@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Mandates Register{% endblock %}
+{% block content %}
+{% include "compliance/_reg_head.html" with title="Mandates Register" report="mandates" sub="bank mandates, delegations of authority and powers of attorney" %}
+<div class="tbl"><table class="stack"><thead><tr><th>Mandate</th><th>Kind</th><th>Limit</th><th>Who Must Sign</th><th>Holders</th><th>In Force From</th><th></th></tr></thead><tbody>
+{% for m in in_force %}<tr><td><a href="{% url 'compliance:mandate' m.pk %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}"><b>{{ m.name }}</b></a>{% if m.institution %}<div class="small muted">{{ m.institution }}{% if can_see_details and m.reference %} · {{ m.reference }}{% endif %}</div>{% endif %}</td>
+<td>{{ m.get_kind_display }}</td><td class="num">{% if m.limit is not None %}{{ m.limit|rand }}{% else %}No limit{% endif %}</td><td>{{ m.get_rule_display }}{% if m.rule_note %}<div class="small muted">{{ m.rule_note }}</div>{% endif %}</td>
+<td>{% for h in m.current %}{{ h.party }}{% if h.group %} ({{ h.group }}){% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span class="pill expired">Nobody</span>{% endfor %}{% if m.pending_holders %} <span class="pill soon">{{ m.pending_holders|length }} pending</span>{% endif %}</td>
+<td>{{ m.granted|date:"j M Y" }}</td><td class="btns"><a class="btn sm ghost" href="{% url 'compliance:mandate' m.pk %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No mandates in force on this date.</td></tr>{% endfor %}</tbody></table></div>
+{% if pending %}<h2>Pending a Resolution</h2><div class="tbl"><table class="stack"><thead><tr><th>Mandate</th><th>Kind</th><th>From</th><th>Resolution</th></tr></thead><tbody>
+{% for m in pending %}<tr><td><a href="{% url 'compliance:mandate' m.pk %}"><b>{{ m.name }}</b></a></td><td>{{ m.get_kind_display }}</td><td>{{ m.granted|date:"j M Y" }}</td><td><span class="pill soon">{{ m.resolution.get_status_display }}</span> {{ m.resolution.title }}</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">They go onto the register by themselves once the resolution is signed.</p>{% endif %}
+<p class="small">{% if history %}<a href="?">Hide ended mandates</a>{% else %}<a href="?history=1">Show ended mandates</a>{% endif %}</p>
+{% if history %}<div class="tbl"><table class="stack"><thead><tr><th>Mandate</th><th>Kind</th><th>In Force From</th><th>Ended</th><th>Reason</th></tr></thead><tbody>
+{% for m in ended %}<tr><td><a href="{% url 'compliance:mandate' m.pk %}">{{ m.name }}</a></td><td>{{ m.get_kind_display }}</td><td>{{ m.granted|date:"j M Y" }}</td><td>{{ m.revoked|date:"j M Y" }}</td><td>{{ m.ended_reason|default:"–" }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if perms.compliance.add_mandate %}
+<details class="card" style="margin-top:14px"{% if show_form %} open{% endif %}><summary><b>+ Add Mandate</b></summary>
+<form method="post" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
+<div><button class="btn">Add to the Register</button></div></form></details>{% endif %}
+<p class="small muted">Every mandate and holder is dated and kept: change the "as at" date to see who could sign on any day.</p>
+{% endblock %}

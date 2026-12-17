@@ -67,7 +67,8 @@ class TypeForm(forms.ModelForm):
 
 # ---------------------------------------------------------------- registers and packs
 
-from compliance.models import DirectorEntry, OwnershipLink, Pack, Party, ShareClass, ShareTransaction  # noqa: E402
+from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Pack, Party,  # noqa: E402
+                               ShareClass, ShareTransaction)
 
 
 class PartyForm(forms.ModelForm):
@@ -153,3 +154,31 @@ class PackForm(forms.Form):
 
         super().__init__(*args, **kwargs)
         self.fields["sections"].choices = [(k, t) for k, t, _ in SECTIONS]
+
+
+class MandateForm(forms.ModelForm):
+    class Meta:
+        model = Mandate
+        fields = ["kind", "name", "institution", "reference", "scope", "limit", "rule", "rule_note", "granted",
+                  "resolution", "notes"]
+        widgets = {"granted": DATE, "scope": forms.Textarea(attrs={"rows": 2}),
+                   "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, company, can_see_details=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["resolution"].queryset = _resolutions(company)
+        self.fields["resolution"].help_text = "Optional. Until it is signed the mandate shows as pending."
+        if not can_see_details:
+            del self.fields["reference"]
+
+
+class HolderForm(forms.ModelForm):
+    class Meta:
+        model = MandateHolder
+        fields = ["party", "group", "capacity", "added", "removed", "resolution", "notes"]
+        widgets = {"added": DATE, "removed": DATE}
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["party"].queryset = Party.objects.filter(kind=Party.NATURAL)
+        self.fields["resolution"].queryset = _resolutions(company)

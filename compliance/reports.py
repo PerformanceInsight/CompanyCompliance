@@ -157,6 +157,36 @@ def _organogram(company, at, st, can_see_details=True):
             _table(["Owner", "Kind", "Basis", "Direct", "Effective"], rows)]
 
 
+def _money(value):
+    return "R " + f"{value:,.0f}".replace(",", " ") if value is not None else "No limit"
+
+
+def _mandates(company, at, st, can_see_details=True):
+    from reportlab.platypus import Paragraph
+
+    in_force, pending = registers.mandates(company, at)
+    out = []
+    if not in_force:
+        out.append(_table(["Mandate", "Holders"], []))
+    for m in in_force:
+        ref = (f" · {m.reference}" if can_see_details else " · (reference restricted)") if m.reference else ""
+        out.append(Paragraph(_x(f"{m.name}"), st["h2"]))
+        rule = m.get_rule_display() + (f": {m.rule_note}" if m.rule_note else "")
+        out.append(Paragraph(_x(f"{m.get_kind_display()}{' · ' + m.institution if m.institution else ''}{ref}. "
+                                f"In force from {_d(m.granted)}. Limit: {_money(m.limit)}. Who must sign: {rule}."
+                                + (f" Covers: {m.scope}" if m.scope else "")
+                                + (f" Resolution {m.resolution.number}." if m.resolution_id and m.resolution.number
+                                   else "")), st["p"]))
+        out.append(_table(["Holder", "Group", "Capacity", "From", "Until"],
+                          [[h.party.name, h.group or "–", h.capacity or "–", _d(h.added), _d(h.removed)]
+                           for h in m.current]))
+    if pending:
+        out.append(Paragraph("Pending a Resolution", st["h2"]))
+        out.append(_table(["Mandate", "Kind", "From", "Resolution"],
+                          [[m.name, m.get_kind_display(), _d(m.granted), str(m.resolution)] for m in pending]))
+    return out
+
+
 def _status(company, at, st, can_see_details=True):
     from reportlab.platypus import Paragraph
 
@@ -186,6 +216,8 @@ REPORTS = {
     "securities": ("Securities Register", _securities, "Share classes, holders and every issue and transfer."),
     "beneficial": ("Beneficial Ownership Register", _beneficial, "Natural persons at or above the threshold, for the "
                                                                  "CIPC filing."),
+    "mandates": ("Mandates Register", _mandates, "Bank mandates, delegations of authority and powers of attorney, "
+                                                 "with who may sign."),
     "organogram": ("Ownership Organogram", _organogram, "Who owns the company, upward, with effective ownership."),
     "status": ("Compliance Status", _status, "Every requirement with its due date and status."),
     "resolutions": ("Resolution Register", _resolutions, "Signed resolutions with their numbers."),

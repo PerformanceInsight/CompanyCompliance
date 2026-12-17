@@ -1,4 +1,4 @@
-"""Registers (directors, shareholders and shares, beneficial ownership, organogram), parties, the report library
+"""Registers (directors, shareholders and shares, beneficial ownership, organogram, mandates), parties, the report library
 and packs. The company is the one chosen in the top bar; every register takes ?at=YYYY-MM-DD ("as at").
 
 Everyone with the module sees the registers; ID numbers and addresses need compliance.view_party_details.
@@ -16,8 +16,10 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 
 from compliance import packs, registers, reports
-from compliance.forms import DirectorForm, LinkForm, PackForm, PartyForm, ShareClassForm, TransactionForm
-from compliance.models import DirectorEntry, OwnershipLink, Pack, Party, ShareClass, ShareTransaction
+from compliance.forms import (DirectorForm, HolderForm, LinkForm, MandateForm, PackForm, PartyForm, ShareClassForm,
+                              TransactionForm)
+from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Pack, Party, ShareClass,
+                               ShareTransaction)
 from compliance.views import _errors, _level, module_view
 from org.models import OrgNode
 
@@ -149,6 +151,107 @@ def shares(request):
     return _page(request, "compliance/reg_shares.html", "shares", company, classes=classes,
                  holders=registers.holders(company, at), transactions=tx, class_form=class_form, tx_form=tx_form,
                  show_tx=request.POST.get("form") == "tx", show_class=request.POST.get("form") == "class")
+
+
+# ---------------------------------------------------------------- mandates
+
+@module_view
+def mandates(request):
+    company = _company(request)
+    if company is None:
+        return _no_company(request)
+    details = _details(request.user)
+    form = MandateForm(request.POST or None, company=company, can_see_details=details,
+                       initial={"granted": timezone.localdate()})
+    if request.method == "POST":
+        _need(request, "compliance.add_mandate")
+        if form.is_valid():
+            m = form.save(commit=False)
+            m.company, m.created_by = company, request.user
+            try:
+                registers.check_mandate(m)
+                m.save()
+                messages.success(request, f"Added {m.name}. Now add who may sign.")
+                return redirect("compliance:mandate", m.pk)
+            except ValidationError as exc:
+                _form_errors(form, exc)
+    at = _at(request)
+    in_force, pending = registers.mandates(company, at)
+    history = request.GET.get("history") == "1"
+    ended = (Mandate.objects.filter(company=company, revoked__isnull=False, revoked__lte=at) if history else [])
+    return _page(request, "compliance/reg_mandates.html", "mandates", company, in_force=in_force, pending=pending,
+                 history=history, ended=ended, form=form, show_form=request.method == "POST")
+
+
+@module_view
+def mandate(request, pk):
+    m = get_object_or_404(Mandate.objects.select_related("company", "resolution"), pk=pk)
+    form = HolderForm(request.POST if request.POST.get("form") == "holder" else None, company=m.company,
+                      initial={"added": max(timezone.localdate(), m.granted)})
+    if request.method == "POST":
+        if request.POST.get("form") == "end":
+            _need(request, "compliance.change_mandate")
+            day = parse_date(request.POST.get("revoked") or "") or timezone.localdate()
+            try:
+                registers.end_mandate(m, day, request.POST.get("reason", ""))
+                messages.success(request, f"{m.name} ended on {day:%-d %b %Y}. It stays in the history.")
+            except ValidationError as exc:
+                _errors(request, exc)
+            return redirect("compliance:mandate", pk)
+        _need(request, "compliance.add_mandateholder")
+        if form.is_valid():
+            h = form.save(commit=False)
+            h.mandate, h.created_by = m, request.user
+            try:
+                registers.check_holder(h)
+                h.save()
+                messages.success(request, f"Added {h.party} to {m.name}.")
+                return redirect("compliance:mandate", pk)
+            except ValidationError as exc:
+                _form_errors(form, exc)
+    at = _at(request)
+    holders = list(m.holders.select_related("party", "resolution"))
+    for h in holders:
+        h.on = h.added <= at and (h.removed is None or h.removed > at) and not h.pending
+    return _page(request, "compliance/reg_mandate.html", "mandates", m.company, m=m, holders=holders, form=form,
+                 show_form=request.method == "POST")
+
+
+@module_view
+def mandate_edit(request, pk):
+    m = get_object_or_404(Mandate.objects.select_related("company"), pk=pk)
+    _need(request, "compliance.change_mandate")
+    form = MandateForm(request.POST or None, instance=m, company=m.company, can_see_details=_details(request.user))
+    if request.method == "POST" and form.is_valid():
+        m = form.save(commit=False)
+        try:
+            registers.check_mandate(m)
+            m.save()
+            messages.success(request, f"Saved {m.name}.")
+            return redirect("compliance:mandate", pk)
+        except ValidationError as exc:
+            _form_errors(form, exc)
+    return _page(request, "compliance/reg_form.html", "mandates", m.company, form=form, heading=m.name,
+                 note="To end the mandate, use End Mandate on its page. Holders are changed there too.")
+
+
+@module_view
+def holder_edit(request, pk):
+    h = get_object_or_404(MandateHolder.objects.select_related("mandate__company", "party"), pk=pk)
+    _need(request, "compliance.change_mandateholder")
+    form = HolderForm(request.POST or None, instance=h, company=h.mandate.company)
+    if request.method == "POST" and form.is_valid():
+        h = form.save(commit=False)
+        try:
+            registers.check_holder(h)
+            h.save()
+            messages.success(request, f"Saved {h.party}.")
+            return redirect("compliance:mandate", h.mandate_id)
+        except ValidationError as exc:
+            _form_errors(form, exc)
+    return _page(request, "compliance/reg_form.html", "mandates", h.mandate.company, form=form,
+                 heading=f"{h.party}: {h.mandate.name}",
+                 note="To take someone off the mandate, fill in Until. The entry stays in the history.")
 
 
 # ---------------------------------------------------------------- beneficial ownership and organogram

@@ -159,7 +159,12 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   stamped "Page n of N"); filing pack = separate PDFs / original files in a zip. File sections: signed resolutions
   and minutes in the period, latest evidence document per requirement; non-PDF/picture files are named in
   `Pack.notes`. Run Again = the form prefilled from a pack (`?again=`).
-- Not built yet: mandates register; Zoho Sign.
+- Mandates register (`Mandate`, `MandateHolder`, `registers.mandates`, `/compliance/registers/mandates/`): bank
+  mandates, delegations of authority, powers of attorney; limit, who must sign (any one, any two, all, signing groups
+  described), in force from / ended; holders dated (natural persons, optional group A/B). With an unsigned resolution a
+  mandate or holder is pending. End Mandate (`end_mandate`) also ends its holders. Account/reference numbers need
+  `view_party_details`. Report key `mandates`, pack section, SA template `za_mandates_register`.
+- Not built yet: Zoho Sign.
 
 ## Dashboards (`cadence/insights.py`, `insight_views.py`, `cadence/home.py`, `compliance/services.dashboard`)
 

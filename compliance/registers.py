@@ -9,6 +9,9 @@
   from ownership links (dated, with a percentage). Effective ownership of a natural person = for every path up to
   them, multiply the percentages along it, then add up the paths (design). Beneficial owners = natural persons at or
   above the rule `beneficial_ownership_percent` (5% in the South Africa pack).
+- Mandates register: bank mandates, delegations of authority and powers of attorney, each in force from a day until
+  it ends, with dated holders (signing groups optional). A mandate or holder whose resolution is not signed yet is
+  pending: shown apart, not on the register.
 """
 from collections import defaultdict
 from decimal import Decimal
@@ -17,7 +20,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
-from compliance.models import DirectorEntry, OwnershipLink, Party, ShareClass, ShareTransaction
+from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Party, ShareClass,
+                               ShareTransaction)
 from org import rules
 
 HUNDRED = Decimal(100)
@@ -275,3 +279,80 @@ def _pct(value):
 
 def pct(value):
     return _pct(value) if value is not None else "–"
+
+
+# ---------------------------------------------------------------- mandates
+
+def _on(qs, start, end, at):
+    return qs.filter(**{f"{start}__lte": at}).filter(Q(**{f"{end}__isnull": True}) | Q(**{f"{end}__gt": at}))
+
+
+def mandates(company, at):
+    """(in_force, pending) as at a day. Each mandate in force has `.current` (holders on the day, not pending) and
+    `.pending_holders`. Pending = a mandate whose resolution is not signed yet (in force on the day or later)."""
+    qs = Mandate.objects.filter(company=company).select_related("resolution")
+    in_force, pending = [], []
+    for m in _on(qs, "granted", "revoked", at):
+        (pending if m.pending else in_force).append(m)
+    for m in qs.filter(granted__gt=at, resolution__isnull=False):
+        if m.pending:
+            pending.append(m)
+    for m in in_force:
+        holders = MandateHolder.objects.filter(mandate=m).select_related("party", "resolution")
+        m.current = sorted((h for h in _on(holders, "added", "removed", at) if not h.pending),
+                           key=lambda h: (h.group, h.party.name.lower()))
+        m.pending_holders = [h for h in holders.filter(Q(removed__isnull=True) | Q(removed__gt=at)) if h.pending]
+    return in_force, pending
+
+
+def check_mandate(m):
+    errors = {}
+    if m.revoked and m.granted and m.revoked < m.granted:
+        errors["revoked"] = "Ended can't be before in force from."
+    if m.limit is not None and m.limit < 0:
+        errors["limit"] = "The limit can't be below zero."
+    if m.rule == Mandate.GROUPS and not m.rule_note.strip():
+        errors["rule_note"] = "Describe the signing groups."
+    if m.resolution_id and m.resolution.company_id != m.company_id:
+        errors["resolution"] = "Choose a resolution of this company."
+    if m.pk and m.granted:
+        early = m.holders.filter(added__lt=m.granted).first()
+        if early:
+            errors["granted"] = f"{early.party} holds it from {early.added:%-d %b %Y}: change that first."
+    if errors:
+        raise ValidationError(errors)
+
+
+def check_holder(h):
+    errors = {}
+    m = h.mandate
+    if h.party_id and h.party.kind != Party.NATURAL:
+        errors["party"] = "Holders are natural persons."
+    if h.added and h.added < m.granted:
+        errors["added"] = f"The mandate is in force from {m.granted:%-d %b %Y}."
+    if h.added and m.revoked and h.added >= m.revoked:
+        errors["added"] = f"The mandate ended on {m.revoked:%-d %b %Y}."
+    if h.removed and h.added and h.removed < h.added:
+        errors["removed"] = "Until can't be before from."
+    if h.resolution_id and h.resolution.company_id != m.company_id:
+        errors["resolution"] = "Choose a resolution of this company."
+    if h.party_id and h.added and "added" not in errors:
+        overlap = MandateHolder.objects.filter(mandate=m, party=h.party).exclude(pk=h.pk).filter(
+            Q(removed__isnull=True) | Q(removed__gt=h.added))
+        if h.removed:
+            overlap = overlap.filter(added__lt=h.removed)
+        if overlap.exists():
+            errors["party"] = "This person already holds this mandate then. End the other entry first."
+    if errors:
+        raise ValidationError(errors)
+
+
+def end_mandate(m, day, reason=""):
+    """End a mandate and every holder still on it (they are kept as history)."""
+    with transaction.atomic():
+        m.revoked, m.ended_reason = day, reason.strip()[:200]
+        check_mandate(m)
+        m.save(update_fields=["revoked", "ended_reason"])
+        for h in m.holders.filter(Q(removed__isnull=True) | Q(removed__gt=day)):
+            h.removed = max(day, h.added)
+            h.save(update_fields=["removed"])
