@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Resolution Register{% endblock %}
+{% block content %}
+<div class="between"><div><h1>Resolution Register</h1><p class="sub">Every resolution with its number and status. Numbers are given in order when a resolution is signed.</p></div>
+  {% if can_create %}<a class="btn" href="{% url 'cadence:resolution_new' %}">New Written Resolution</a>{% endif %}</div>
+<form class="filters" method="get"><label>Status<select name="status" onchange="this.form.submit()"><option value="">All</option>{% for k, l in statuses %}<option value="{{ k }}"{% if k == status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label><noscript><button class="btn sm ghost">Show</button></noscript></form>
+<div class="tbl"><table class="stack"><thead><tr><th>Number</th><th>Resolution</th>{% if companies %}<th>Company</th>{% endif %}<th>Body</th><th>Type</th><th>Route</th><th>Date</th><th>Status</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{% if r.number %}<a href="{% url 'cadence:resolution' r.pk %}">{{ r.number }}</a>{% else %}<span class="muted">–</span>{% endif %}</td>
+<td><a href="{% url 'cadence:resolution' r.pk %}">{{ r.title }}</a>{% if r.meeting %}<div class="small muted">{{ r.meeting }}</div>{% endif %}</td>
+{% if companies %}<td>{{ r.company }}</td>{% endif %}
+<td>{% if r.body == 'shareholders' %}Shareholders{% elif r.body == 'board' %}Board{% else %}{{ r.meeting_type }}{% endif %}</td>
+<td>{{ r.get_kind_display }}{% if r.kind == 'special' %} ({{ r.threshold }}%){% endif %}</td><td>{% if r.route == 'written' %}Written{% else %}At meeting{% endif %}</td>
+<td>{{ r.signed_at|default:r.created|date:"j M Y" }}</td>
+<td><span class="pill {{ pill|get_item:r.status|default:'missing' }}">{{ r.get_status_display }}</span>{% if r.status == 'circulating' %}<div class="small muted">until {{ r.deadline|date:"j M H:i" }}</div>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="8" class="muted">No resolutions yet. Decisions marked "requires a resolution" in a meeting start one{% if can_create %}, or start a written resolution{% endif %}.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

@@ -175,3 +175,68 @@ def minutes_out(account, version, people, attachments, note="", has_transcript=T
         if note_row.status == Notification.SENT:
             sent.append(person)
     return sent
+
+
+# ---------------------------------------------------------------- resolutions
+
+def resolution_path(res):
+    return reverse("cadence:resolution", args=[res.pk])
+
+
+def _deadline(res):
+    d = timezone.localtime(res.deadline)
+    return f"{date_format(d, 'l j F Y')} at {d:%H:%M}"
+
+
+def resolution_circulated(account, res, people):
+    for person in people:
+        if not person.email:
+            continue
+        notify.send(account=account, email=person.email, person=person, kind="resolution_circulated",
+                    subject=f"Please sign: {res.title}", heading="A written resolution for your signature",
+                    greeting=f"Good day {person.first_name},",
+                    paragraphs=[f"{res.company.name}: {res.title}.",
+                                f"{res.get_kind_display()} resolution, circulated for signature by "
+                                f"{_deadline(res)}.",
+                                "Open it to read the wording, then agree or disagree and sign."],
+                    link=resolution_path(res), button_text="Read and Sign")
+
+
+def resolution_reminder(account, res, people):
+    for person in people:
+        if not person.email:
+            continue
+        notify.send(account=account, email=person.email, person=person, kind="resolution_reminder",
+                    subject=f"Reminder, please sign: {res.title}", heading="A resolution still needs your signature",
+                    greeting=f"Good day {person.first_name},",
+                    paragraphs=[f"{res.company.name}: {res.title}.", f"The deadline is {_deadline(res)}."],
+                    link=resolution_path(res), button_text="Read and Sign")
+
+
+def _creator(res):
+    p = res.created_by
+    return p if p is not None and p.email else None
+
+
+def resolution_passed(account, res):
+    p = _creator(res)
+    if p is None:
+        return
+    notify.send(account=account, email=p.email, person=p, kind="resolution_passed",
+                subject=f"Passed: {res.title}", heading="A written resolution has passed",
+                greeting=f"Good day {p.first_name},",
+                paragraphs=[f"{res.company.name}: {res.title} has reached its threshold.",
+                            "Issue it to give it its register number and PDF; at the deadline it is issued by itself."],
+                link=resolution_path(res), button_text="Open the Resolution")
+
+
+def resolution_lapsed(account, res):
+    p = _creator(res)
+    if p is None:
+        return
+    notify.send(account=account, email=p.email, person=p, kind="resolution_lapsed",
+                subject=f"Lapsed: {res.title}", heading="A written resolution lapsed",
+                greeting=f"Good day {p.first_name},",
+                paragraphs=[f"{res.company.name}: {res.title} did not reach its threshold by the deadline.",
+                            "You can circulate it again or table it at a meeting."],
+                link=resolution_path(res), button_text="Open the Resolution")

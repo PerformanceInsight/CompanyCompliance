@@ -26,7 +26,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from cadence import access, services, transcribe
+from cadence import access, resolutions, services, transcribe
 from cadence.models import AgendaItem, Attendee, Item, Meeting, MinutesComment, MinutesVersion
 from org import rules
 
@@ -126,10 +126,20 @@ def build(m):
                      if m.previous_minutes_noted and m.previous() else ""),
         "sections": sections,
         "closed_since": [_item(i) for i in services.closed_since(m)] if m.actual_start else [],
+        "resolutions": [_resolution(r) for r in resolutions.for_meeting(m)],
+        "written_resolutions": [_resolution(r) for r in resolutions.noted_since(m)],
         "next": (f"{_d(nxt.start, 'l j F Y')} at {_t(nxt.start)}" if nxt
                  else f"None ({m.no_next_reason})" if m.no_next_reason else "To be set"),
         "opening": "", "closing": "",
     }
+
+
+def _resolution(r):
+    t = r.result or {}
+    votes = f"for {t.get('for', 0)}, against {t.get('against', 0)}, abstained {t.get('abstain', 0)}" if t else ""
+    return {"number": r.number, "title": r.title, "wording": r.wording, "kind": r.get_kind_display(),
+            "status": r.get_status_display(), "votes": votes,
+            "signed": _d(r.signed_at) if r.signed_at else ""}
 
 
 def _merge(new, old):
@@ -508,6 +518,17 @@ def minutes_pdf(v):
             out.append(Paragraph(_item_line(i), st["item"]))
             if i.get("description"):
                 out.append(Paragraph(_x(i["description"]), st["item"]))
+    if c.get("resolutions"):
+        out.append(Paragraph("Resolutions", st["h2"]))
+        for r in c["resolutions"]:
+            head = f"<b>{escape(r['number'] or r['kind'] + ' resolution')}</b>: {_x(r['title'])} · {escape(r['status'])}"
+            out.append(Paragraph(head + (f" ({escape(r['votes'])})" if r["votes"] else ""), st["item"]))
+            out.append(Paragraph(_x(r["wording"]), st["item"]))
+    if c.get("written_resolutions"):
+        out.append(Paragraph("Written Resolutions Passed Since Last Meeting", st["h2"]))
+        for r in c["written_resolutions"]:
+            out.append(Paragraph(f"<b>{escape(r['number'])}</b>: {_x(r['title'])}, signed {escape(r['signed'])}",
+                                 st["item"]))
     if c.get("closed_since"):
         out.append(Paragraph("Closed Since Last Meeting", st["h2"]))
         for i in c["closed_since"]:

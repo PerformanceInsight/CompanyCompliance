@@ -827,6 +827,15 @@ def save_item(m, *, item=None, kind=None, agenda_item=None, title, description="
     item.save()
     if new and agenda_item is not None and agenda_item.topic_id:
         item.topics.add(agenda_item.topic)
+    if kind == Item.DECISION:
+        from cadence import access, resolutions
+        from cadence.models import Resolution
+
+        if item.requires_resolution:
+            resolutions.from_decision(item, access.person_of(user) if user else None)
+        else:
+            for res in item.resolutions.filter(status=Resolution.DRAFT):
+                resolutions.withdraw(res)
     if kind == Item.ACTION and item.responsible_id and item.responsible_id != old_owner and request_account:
         mail.action_assigned(request_account, item)
     m.bump()

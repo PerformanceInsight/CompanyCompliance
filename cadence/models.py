@@ -726,3 +726,101 @@ class MinutesComment(models.Model):
 
     def __str__(self):
         return f"Comment by {self.person} on {self.version}"
+
+
+class Resolution(models.Model):
+    """A board or shareholders resolution (design: Resolutions, including written ones).
+
+    At a meeting: Draft (from a decision marked "requires a resolution") → voted in the room (for, against, abstain
+    per voter) → Passed or Failed → Signed by the chair (PDF, register number; the decision completes).
+    Written (round robin): Draft → Circulating to the signatories until the deadline; each agrees or disagrees and
+    signs in the app → Passed once the threshold is reached (more signatures may still come) → Signed when issued
+    (PDF, register number), or Lapsed at the deadline. A lapsed one can be circulated again (same record).
+    Thresholds come from the meeting type (its company rule / country pack) and are kept on the resolution."""
+
+    ORDINARY, SPECIAL = "ordinary", "special"
+    KINDS = [(ORDINARY, "Ordinary"), (SPECIAL, "Special")]
+    MEETING, WRITTEN = "meeting", "written"
+    ROUTES = [(MEETING, "At a meeting"), (WRITTEN, "Written (round robin)")]
+    DRAFT, CIRCULATING, PASSED, FAILED, LAPSED, SIGNED, WITHDRAWN = (
+        "draft", "circulating", "passed", "failed", "lapsed", "signed", "withdrawn")
+    STATUSES = [(DRAFT, "Draft"), (CIRCULATING, "Circulating"), (PASSED, "Passed"), (FAILED, "Failed"),
+                (LAPSED, "Lapsed"), (SIGNED, "Signed"), (WITHDRAWN, "Withdrawn")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="resolutions",
+                                limit_choices_to={"level": "company"})
+    meeting_type = models.ForeignKey(MeetingType, on_delete=models.PROTECT, related_name="resolutions",
+                                     help_text="Gives the body and the thresholds.")
+    kind = models.CharField(max_length=10, choices=KINDS, default=ORDINARY)
+    route = models.CharField(max_length=10, choices=ROUTES, default=MEETING)
+    title = models.CharField(max_length=300)
+    wording = models.TextField(help_text="RESOLVED THAT ...")
+    wording_versions = models.JSONField(default=list, blank=True, help_text="Earlier wordings: text, when, who.")
+    status = models.CharField(max_length=12, choices=STATUSES, default=DRAFT)
+    number = models.CharField(max_length=20, blank=True, help_text="Register number, given when signed.")
+    rules = models.JSONField(default=dict, blank=True, help_text="Body, vote basis and threshold used.")
+    meeting = models.ForeignKey(Meeting, null=True, blank=True, on_delete=models.PROTECT, related_name="resolutions")
+    decision = models.ForeignKey(Item, null=True, blank=True, on_delete=models.SET_NULL, related_name="resolutions",
+                                 limit_choices_to={"kind": "decision"})
+    circulation = models.PositiveSmallIntegerField(default=0, help_text="Written: how many times circulated.")
+    circulated_at = models.DateTimeField(null=True, blank=True)
+    deadline = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    result = models.JSONField(default=dict, blank=True, help_text="Votes for, against, abstain, base, needed.")
+    passed_at = models.DateTimeField(null=True, blank=True)
+    signed_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_ip = models.GenericIPAddressField(null=True, blank=True)
+    pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    noted_in = models.ForeignKey(Meeting, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                 help_text="Written: the meeting whose minutes noted it.")
+    created_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "resolution"
+        verbose_name_plural = "resolutions"
+        ordering = ["-created"]
+
+    def __str__(self):
+        return f"{self.number or 'Draft resolution'}: {self.title}"
+
+    @property
+    def body(self):
+        return self.rules.get("body") or self.meeting_type.body
+
+    @property
+    def threshold(self):
+        return self.rules.get("percent")
+
+    @property
+    def open_for_signing(self):
+        return (self.route == self.WRITTEN and self.status in (self.CIRCULATING, self.PASSED)
+                and (self.deadline is None or timezone.now() <= self.deadline))
+
+
+class ResolutionVote(models.Model):
+    """One voter's vote at a meeting, or one signatory's agree / disagree with their in-app signature (written)."""
+
+    FOR, AGAINST, ABSTAIN, WAITING = "for", "against", "abstain", ""
+    VOTES = [(WAITING, "Not yet"), (FOR, "For"), (AGAINST, "Against"), (ABSTAIN, "Abstain")]
+
+    resolution = models.ForeignKey(Resolution, on_delete=models.CASCADE, related_name="votes")
+    person = models.ForeignKey("org.Person", on_delete=models.PROTECT, related_name="+")
+    circulation = models.PositiveSmallIntegerField(default=0)
+    weight = models.DecimalField("votes", max_digits=14, decimal_places=2, default=1,
+                                 help_text="1 per person, or the person's voting rights (shares).")
+    vote = models.CharField(max_length=10, choices=VOTES, blank=True, default=WAITING)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    signed_ip = models.GenericIPAddressField(null=True, blank=True)
+    recorded_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        verbose_name = "resolution vote"
+        verbose_name_plural = "resolution votes"
+        ordering = ["resolution", Lower("person__first_name"), Lower("person__last_name")]
+        constraints = [models.UniqueConstraint(fields=["resolution", "circulation", "person"],
+                                               name="one_vote_per_person_per_circulation")]
+
+    def __str__(self):
+        return f"{self.person} on {self.resolution}"

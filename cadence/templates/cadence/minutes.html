@@ -81,6 +81,8 @@ In-app sign-off{% if v.signed_ip %} · IP {{ v.signed_ip }}{% endif %}</div>
       {% for i in s.items %}<p class="small" style="margin:3px 0"><span class="kind {{ i.kind }}">{{ i.kind_label|upper }}</span> {{ i.code }} {{ i.title }}{% if i.responsible %} · {{ i.responsible }}{% endif %}{% if i.due %} · {{ i.due }}{% endif %}{% if i.rating %} · {{ i.rating }}{% endif %}{% if i.resolution %} · requires a resolution{% endif %}{% if i.deferred %} · deferred{% endif %}</p>{% endfor %}
     </div>{% endfor %}
   {% endfor %}
+  {% if c.resolutions %}<h2 style="margin:18px 0 4px">Resolutions</h2>{% for r in c.resolutions %}<p class="small" style="margin:3px 0"><b>{{ r.number|default:r.kind }}{% if not r.number %} resolution{% endif %}</b>: {{ r.title }} · {{ r.status }}{% if r.votes %} ({{ r.votes }}){% endif %}<br><span class="muted">{{ r.wording }}</span></p>{% endfor %}{% endif %}
+  {% if c.written_resolutions %}<h2 style="margin:18px 0 4px">Written Resolutions Passed Since Last Meeting</h2>{% for r in c.written_resolutions %}<p class="small" style="margin:3px 0"><b>{{ r.number }}</b>: {{ r.title }}, signed {{ r.signed }}</p>{% endfor %}{% endif %}
   {% if c.closed_since %}<h2 style="margin:18px 0 4px">Closed Since Last Meeting</h2>{% for i in c.closed_since %}<p class="small" style="margin:3px 0"><span class="kind {{ i.kind }}">{{ i.kind_label|upper }}</span> {{ i.code }} {{ i.title }} · {{ i.status }}</p>{% endfor %}{% endif %}
   <h3>Next Meeting</h3><p>{{ c.next }}</p>
   {% if c.adjourned %}<p class="neg">The meeting was adjourned: {{ c.adjourned }}</p>{% endif %}
