@@ -4,7 +4,8 @@ from django.contrib import admin
 
 from core.admin_mixins import AccountAdminMixin
 
-from .models import AlertSent, ComplianceType, Evidence, Incident, Period, Requirement, Snapshot
+from .models import (AlertSent, ComplianceType, DirectorEntry, Evidence, Incident, OwnershipLink, Pack, Party, Period,
+                     Requirement, ShareClass, ShareTransaction, Snapshot)
 
 
 @admin.register(ComplianceType)
@@ -61,3 +62,46 @@ class IncidentAdmin(ReadOnly):
 class SnapshotAdmin(ReadOnly):
     list_display = ["node", "date", "total", "non_compliant"]
     list_filter = ["node"]
+
+
+@admin.register(Party)
+class PartyAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["name", "kind", "company", "person"]
+    list_filter = ["kind"]
+    search_fields = ["name"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(DirectorEntry)
+class DirectorEntryAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["party", "company", "role", "appointed", "ceased"]
+    list_filter = ["company", "role"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ShareClass)
+class ShareClassAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["name", "company", "authorised", "voting"]
+
+
+@admin.register(ShareTransaction)
+class ShareTransactionAdmin(ReadOnly):
+    list_display = ["date", "company", "kind", "share_class", "from_party", "to_party", "shares"]
+    list_filter = ["company", "kind"]
+
+
+@admin.register(OwnershipLink)
+class OwnershipLinkAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["owner", "owned", "percent", "valid_from", "valid_to"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Pack)
+class PackAdmin(ReadOnly):
+    list_display = ["title", "company", "kind", "as_at", "created"]

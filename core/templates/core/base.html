@@ -37,7 +37,9 @@
     <a href="{% url 'cadence:items' %}" class="{% if ns == 'cadence' and n == 'items' or ns == 'cadence' and n == 'item' %}on{% endif %}" title="Actions and Risks">{% include "core/_icon.html" with n="act" %}Actions &amp; Risks</a>
     <a href="{% url 'cadence:resolutions' %}" class="{% if ns == 'cadence' and 'resolution' in n %}on{% endif %}" title="Resolutions">{% include "core/_icon.html" with n="check" %}Resolutions</a>{% endif %}
     {% if user_modules.compliance %}<div class="grp">{{ user_modules.compliance.name }}</div>
-    <a href="{% url 'compliance:landing' %}" class="{% if ns == 'compliance' %}on{% endif %}" title="Compliance">{% include "core/_icon.html" with n="shield" %}Compliance</a>{% endif %}
+    <a href="{% url 'compliance:landing' %}" class="{% if ns == 'compliance' and not comp_menu %}on{% endif %}" title="Compliance">{% include "core/_icon.html" with n="shield" %}Compliance</a>
+    <a href="{% url 'compliance:registers' %}" class="{% if comp_menu == 'registers' %}on{% endif %}" title="Registers">{% include "core/_icon.html" with n="book" %}Registers</a>
+    <a href="{% url 'compliance:library' %}" class="{% if comp_menu == 'library' %}on{% endif %}" title="Reports and Packs">{% include "core/_icon.html" with n="chart" %}Reports &amp; Packs</a>{% endif %}
     {% if perms.org.view_orgnode or perms.access.manage_account_users %}<div class="grp">Both</div>
     <a href="{% url 'admin_home' %}" class="{% if admin_section %}on{% endif %}" title="Admin">{% include "core/_icon.html" with n="gear" %}Admin</a>{% endif %}
     {% if user.is_staff %}<div class="setup"><a href="{% url 'admin:index' %}" title="Setup (system and reference data)">{% include "core/_icon.html" with n="tools" %}Setup</a></div>{% endif %}

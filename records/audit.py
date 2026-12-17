@@ -16,7 +16,7 @@ from core.templatetags.pi_text import proper_case
 
 AUDITED_APPS = ("org", "records", "access", "cadence", "compliance")
 NOT_LOGGED = {"AuditEvent", "Notification", "AppliedDefault"}
-VALUES_HIDDEN = {("Person", "hourly_rate")}
+VALUES_HIDDEN = {("Person", "hourly_rate"), ("Party", "id_number"), ("Party", "address")}
 SKIP_FIELDS = {"id", "uploaded", "created", "sent", "at", "updated", "path", "depth", "utterances",
                "last_chunk_at", "chunks"}
 

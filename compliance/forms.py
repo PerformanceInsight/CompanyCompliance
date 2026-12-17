@@ -16,7 +16,7 @@ class RequirementForm(forms.ModelForm):
     class Meta:
         model = Requirement
         fields = ["name", "compliance_type", "node", "responsible", "notify_group", "frequency", "due_date",
-                  "evidence_kind", "meeting_type", "description", "active"]
+                  "evidence_kind", "meeting_type", "report", "description", "active"]
         widgets = {"description": forms.Textarea(attrs={"rows": 3})}
 
     def __init__(self, *args, company, **kwargs):
@@ -63,3 +63,93 @@ class TypeForm(forms.ModelForm):
     class Meta:
         model = ComplianceType
         fields = ["name", "active"]
+
+
+# ---------------------------------------------------------------- registers and packs
+
+from compliance.models import DirectorEntry, OwnershipLink, Pack, Party, ShareClass, ShareTransaction  # noqa: E402
+
+
+class PartyForm(forms.ModelForm):
+    class Meta:
+        model = Party
+        fields = ["kind", "name", "id_number", "nationality", "address", "email", "person", "notes"]
+        widgets = {"address": forms.Textarea(attrs={"rows": 2}), "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, can_see_details=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["person"].queryset = Person.objects.filter(active=True)
+        if not can_see_details:
+            for name in ("id_number", "address"):
+                del self.fields[name]
+
+
+def _resolutions(company):
+    from cadence.models import Resolution
+
+    return Resolution.objects.filter(company=company).exclude(status__in=["withdrawn", "failed", "lapsed"])
+
+
+class DirectorForm(forms.ModelForm):
+    class Meta:
+        model = DirectorEntry
+        fields = ["party", "role", "designation", "appointed", "ceased", "ceased_reason", "resolution", "notes"]
+        widgets = {"appointed": DATE, "ceased": DATE, "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["party"].queryset = Party.objects.filter(kind=Party.NATURAL)
+        self.fields["resolution"].queryset = _resolutions(company)
+        self.fields["resolution"].help_text = "Optional. Until it is signed the entry shows as pending."
+
+
+class ShareClassForm(forms.ModelForm):
+    class Meta:
+        model = ShareClass
+        fields = ["name", "authorised", "par_value", "voting"]
+
+
+class TransactionForm(forms.ModelForm):
+    class Meta:
+        model = ShareTransaction
+        fields = ["kind", "date", "share_class", "from_party", "to_party", "shares", "consideration", "certificate",
+                  "resolution", "note"]
+        widgets = {"date": DATE}
+
+    def __init__(self, *args, company, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["share_class"].queryset = ShareClass.objects.filter(company=company)
+        self.fields["share_class"].empty_label = None
+        parties = Party.objects.exclude(company=company)
+        self.fields["from_party"].queryset = parties
+        self.fields["to_party"].queryset = parties
+        self.fields["resolution"].queryset = _resolutions(company)
+
+
+class LinkForm(forms.ModelForm):
+    class Meta:
+        model = OwnershipLink
+        fields = ["owned", "owner", "percent", "basis", "valid_from", "valid_to"]
+        widgets = {"valid_from": DATE, "valid_to": DATE}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["owned"].queryset = Party.objects.filter(company__isnull=True).exclude(kind=Party.NATURAL)
+        self.fields["owned"].label = "Owned party (trust or outside company)"
+        self.fields["owner"].label = "Owner or beneficiary"
+        self.fields["percent"].label = "Percentage"
+
+
+class PackForm(forms.Form):
+    kind = forms.ChoiceField(choices=Pack.KINDS, widget=forms.RadioSelect)
+    title = forms.CharField(max_length=200)
+    as_at = forms.DateField(label="As at", widget=DATE)
+    period_from = forms.DateField(label="Minutes and resolutions from", widget=DATE)
+    sections = forms.MultipleChoiceField(widget=forms.CheckboxSelectMultiple)
+    separate = forms.BooleanField(label="Separate PDFs in a zip file (instead of one combined PDF)", required=False)
+
+    def __init__(self, *args, **kwargs):
+        from compliance.packs import SECTIONS
+
+        super().__init__(*args, **kwargs)
+        self.fields["sections"].choices = [(k, t) for k, t, _ in SECTIONS]

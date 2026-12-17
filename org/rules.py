@@ -66,6 +66,10 @@ RULES = {
     "alert_after_due": Rule(
         "Alerts after the due date", "daily", "choice", group="Alerts",
         choices=(("daily", "Daily until done"), ("once", "Once"), ("none", "None"))),
+    "beneficial_ownership_percent": Rule(
+        "Beneficial owners: at least (%)", 5, minimum=1, maximum=100, group="Compliance", module="compliance",
+        company_only=True,
+        help="Natural persons with this much effective ownership or more are on the beneficial ownership register."),
     "ordinary_resolution_percent": Rule(
         "Ordinary resolution: more than (%)", 50, minimum=1, maximum=99, group="Resolutions", company_only=True,
         help="Default for new meeting types; each type can set its own."),

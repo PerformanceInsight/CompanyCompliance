@@ -10,7 +10,7 @@
     <div><b>Alerts Go To</b>{% for p in recipients %}{{ p }}{% if not forloop.last %}, {% endif %}{% empty %}Nobody with an email{% endfor %}</div>
     <div><b>Frequency</b>{{ req.get_frequency_display }}</div>
     <div><b>Next Due</b>{% if period and period.due_date %}{{ period.due_date|date:"j F Y" }}{% elif period %}Ongoing{% else %}Done{% endif %}</div>
-    <div><b>Evidence That Closes It</b>{{ req.get_evidence_kind_display }}{% if req.meeting_type %}: {{ req.meeting_type }}{% endif %}</div>
+    <div><b>Evidence That Closes It</b>{{ req.get_evidence_kind_display }}{% if req.meeting_type %}: {{ req.meeting_type }}{% endif %}{% if req.report %}: {{ req.get_report_display }}{% endif %}</div>
     <div><b>Source</b>{% if template %}South Africa pack{% else %}Custom{% endif %}</div>
   </div>
   {% if req.description %}<p style="margin-bottom:0">{{ req.description|linebreaksbr }}</p>{% endif %}
@@ -21,6 +21,8 @@
   {% if work and period %}
   <div class="card"><h3 style="margin-top:0">{% if req.frequency == 'ongoing' %}Keep It Current{% else %}This Period{% endif %}</h3>
     {% if req.evidence_kind == 'minutes' and req.meeting_type %}<p class="small muted">Signed minutes of a {{ req.meeting_type }} meeting close it by themselves. You can also link them here.</p>{% endif %}
+    {% if req.evidence_kind == 'report' and req.report %}<form method="post" class="row" style="margin-bottom:10px">{% csrf_token %}<input type="hidden" name="action" value="report"><button class="btn">Add the {{ req.get_report_display }} as at Today</button></form>
+    <p class="small muted">Made from the register. Check the register first: <a href="{% if req.report == 'directors' %}{% url 'compliance:directors' %}{% elif req.report == 'securities' %}{% url 'compliance:shares' %}{% else %}{% url 'compliance:beneficial' %}{% endif %}">open it</a>.</p>{% endif %}
     <form method="post" enctype="multipart/form-data" class="form">{% csrf_token %}<input type="hidden" name="action" value="upload">
       <label>Upload evidence{{ upload_form.file }}</label><label>Title<input name="title" maxlength="200" placeholder="Empty = the file name"></label>
       <div><button class="btn sm ghost">Add Evidence</button></div></form>
