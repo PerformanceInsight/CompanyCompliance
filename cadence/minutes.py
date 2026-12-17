@@ -5,9 +5,11 @@
   actions, risks and issues captured on it, matters arising, closed since last meeting, next meeting, close.
 - Version 1 starts as a Draft when the meeting closes (or adjourns). The secretary edits the text of each point
   (the facts come from the meeting and can be refreshed while it is a draft), then sends it for review.
-- Review: attendees and the chair comment until the deadline (type's review days); the secretary accepts or
-  rejects each comment (accepting means they change the text themselves).
-- Approve (chair, no open comments): the text is locked. Sign (chair, in the app: name, time and IP; Zoho Sign
+- Review: attendees and the chair comment until the deadline (type's review days), optionally with new wording
+  for a point. The secretary accepts (a suggestion goes into the text at once) or rejects (with a reason) each
+  comment; a decided comment is locked. The secretary changes the text during the review itself (`edit`), marking
+  accepted comments done; there is no going back to draft. Points changed in review keep `review_was`.
+- Approve (chair, no open comments and no accepted change still to make): the text is locked. Sign (chair, in the app: name, time and IP; Zoho Sign
   comes later): the PDF is made and stored as a Document.
 - Send out: the signed PDF and the full transcript (PDF) go to the attendees by email.
 - Reopen (the meeting's owner, or a company admin) on a signed version: the next version starts as a draft copy;
@@ -206,34 +208,96 @@ def can_comment(user, v):
 
 
 @transaction.atomic
-def comment(v, person, text, section=""):
+def comment(v, person, text, section="", suggestion=""):
+    """A reviewer's comment, optionally with new wording for one section (applied if the secretary accepts it)."""
     if not v.review_open:
         raise ValidationError("The review is closed.")
-    if not text.strip():
-        raise ValidationError("Type your comment.")
+    text, suggestion = text.strip(), suggestion.strip()
     titles = {s["key"]: f"{s['no']} {s['title']}".strip() for s in v.content.get("sections", [])}
     if section and section not in titles:
         section = ""
-    return MinutesComment.objects.create(version=v, person=person, text=text.strip(), section=section,
+    if suggestion and not section:
+        raise ValidationError("Pick the point the new wording is for.")
+    if suggestion and suggestion == section_text(v, section):
+        suggestion = ""
+    if not text and not suggestion:
+        raise ValidationError("Type your comment.")
+    return MinutesComment.objects.create(version=v, person=person, text=text or "Suggested new wording.",
+                                         suggestion=suggestion, section=section,
                                          section_title=titles.get(section, "")[:260])
+
+
+def section_text(v, key):
+    return next((s.get("text", "") for s in v.content.get("sections", []) if s["key"] == key), "")
+
+
+def _set_section(v, key, text):
+    """Change one point's text while the minutes are in review; the text at the start of the review is kept so
+    reviewers can see what changed."""
+    content = dict(v.content)
+    for s in content.get("sections", []):
+        if s["key"] == key:
+            if "review_was" not in s:
+                s["review_was"] = s.get("text", "")
+            s["text"] = text.strip()
+            s["changed"] = s["text"] != s["review_was"]
+            break
+    else:
+        raise ValidationError("That point isn't in the minutes.")
+    v.content = content
+    v.save(update_fields=["content"])
 
 
 @transaction.atomic
 def decide(c, decision, person, answer=""):
+    """Accept or reject once; a decided comment is locked. Accepting a suggestion puts its wording into the minutes
+    straight away; accepting a plain comment leaves a change for the secretary to make (`edit`, `mark_done`)."""
     if c.version.status != MinutesVersion.REVIEW:
         raise ValidationError("The review is over.")
+    if c.status != MinutesComment.OPEN:
+        raise ValidationError("That comment was already dealt with.")
     if decision not in (MinutesComment.ACCEPTED, MinutesComment.REJECTED):
         raise ValidationError("Accept or reject.")
-    c.status, c.decided_by, c.decided_at, c.answer = decision, person, timezone.now(), answer.strip()[:500]
-    c.save(update_fields=["status", "decided_by", "decided_at", "answer"])
+    answer = answer.strip()[:500]
+    if decision == MinutesComment.REJECTED and not answer:
+        raise ValidationError("Say why the comment is rejected.")
+    c.status, c.decided_by, c.decided_at, c.answer = decision, person, timezone.now(), answer
+    if decision == MinutesComment.ACCEPTED and c.suggestion:
+        v = c.version
+        c.old_text = section_text(v, c.section)
+        _set_section(v, c.section, c.suggestion)
+        c.new_text, c.done_by, c.done_at = section_text(v, c.section), person, timezone.now()
+    c.save()
 
 
 @transaction.atomic
-def back_to_draft(v):
-    """The secretary takes the minutes back to change the text (accepted comments); the comments stay."""
+def edit(v, key, text, person, comment=None):
+    """The secretary changes a point's text during the review (no going back to draft). With an accepted comment,
+    that comment is marked done with the change it led to."""
     _need(v, MinutesVersion.REVIEW)
-    v.status = MinutesVersion.DRAFT
-    v.save(update_fields=["status"])
+    if comment is not None and not comment.to_do:
+        raise ValidationError("That comment has no change waiting.")
+    old = section_text(v, key)
+    _set_section(v, key, text)
+    if comment is not None:
+        comment.old_text, comment.new_text = old, section_text(v, key)
+        comment.done_by, comment.done_at = person, timezone.now()
+        comment.save(update_fields=["old_text", "new_text", "done_by", "done_at"])
+
+
+@transaction.atomic
+def mark_done(c, person):
+    """An accepted comment whose change was made some other way (for example in several points)."""
+    _need(c.version, MinutesVersion.REVIEW)
+    if not c.to_do:
+        raise ValidationError("That comment has no change waiting.")
+    c.done_by, c.done_at = person, timezone.now()
+    c.save(update_fields=["done_by", "done_at"])
+
+
+def waiting(v):
+    """Comments that still hold up approval: open ones and accepted ones whose change isn't made."""
+    return [c for c in v.comments.all() if c.status == MinutesComment.OPEN or c.to_do]
 
 
 def comments_visible_to_all(m):
@@ -247,6 +311,8 @@ def approve(v, person):
         raise ValidationError("Only the chair approves the minutes.")
     if v.comments.filter(status=MinutesComment.OPEN).exists():
         raise ValidationError("Accept or reject every comment first.")
+    if any(c.to_do for c in v.comments.all()):
+        raise ValidationError("Some accepted comments still need their change made in the minutes.")
     v.status, v.approved_by, v.approved_at = MinutesVersion.APPROVED, person, timezone.now()
     v.save(update_fields=["status", "approved_by", "approved_at"])
 

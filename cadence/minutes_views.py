@@ -8,6 +8,8 @@ minutes.py).
 - Minutes (`minutes`): the draft for the people who run the meeting; reviewers (attendees, chair) from In review
   on; everyone who may see the meeting once signed.
 """
+import re
+
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
@@ -74,14 +76,45 @@ def recording_status(request, pk):
     return JsonResponse({**recording.status(m), "status": m.status})
 
 
+RANGE = re.compile(r"bytes=(\d*)-(\d*)$")
+AUDIO_TYPES = {".webm": "audio/webm", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".ogg": "audio/ogg"}
+MAX_PIECE = 4 * 1024 * 1024
+
+
 @module_view
 def recording_file(request, pk, rid):
+    """Download a saved part, or (?play=1) stream it to the player on the Transcript page. Byte ranges are honoured:
+    Safari needs them to play and every browser needs them to jump to a point."""
     m, rec = _rec(request, pk, rid)
     path = recording.path_of(rec)
     if rec.status != Recording.SAVED or path is None or not path.exists():
         raise Http404
-    return FileResponse(open(path, "rb"), as_attachment="play" not in request.GET,
-                        filename=f"{m.title} - part {rec.part}{path.suffix}".replace("/", "-"))
+    if "play" not in request.GET:
+        return FileResponse(open(path, "rb"), as_attachment=True,
+                            filename=f"{m.title} - part {rec.part}{path.suffix}".replace("/", "-"))
+    size, ctype = path.stat().st_size, AUDIO_TYPES.get(path.suffix, rec.mime.split(";")[0] or "audio/webm")
+    r = RANGE.match(request.headers.get("Range", ""))
+    if r and (r.group(1) or r.group(2)):
+        if r.group(1):
+            start = int(r.group(1))
+            end = min(int(r.group(2)), size - 1) if r.group(2) else size - 1
+        else:   # the last N bytes
+            start, end = max(size - int(r.group(2)), 0), size - 1
+        if start > end or start >= size:
+            resp = HttpResponse(status=416)
+            resp["Content-Range"] = f"bytes */{size}"
+            return resp
+        end = min(end, start + MAX_PIECE - 1)
+        with open(path, "rb") as f:
+            f.seek(start)
+            data = f.read(end - start + 1)
+        resp = HttpResponse(data, status=206, content_type=ctype)
+        resp["Content-Range"] = f"bytes {start}-{end}/{size}"
+    else:
+        resp = FileResponse(open(path, "rb"), content_type=ctype)
+    resp["Accept-Ranges"] = "bytes"
+    resp["Cache-Control"] = "private, max-age=3600"
+    return resp
 
 
 # ---------------------------------------------------------------- transcript
@@ -120,7 +153,9 @@ def transcript(request, pk):
         parts.append({"rec": rec, "labels": [(lb, rec.speakers.get(lb, ""), _sample(rec, lb)) for lb in labels]})
     return render(request, "cadence/transcript.html", {
         "m": m, "run": run, "parts": parts, "lines": transcribe.lines(m), "state": transcribe.state(m),
-        "people": people, "configured": transcribe.configured()})
+        "people": people, "configured": transcribe.configured(),
+        "playable": [r for r in recs if r.status == Recording.SAVED and recording.path_of(r) is not None
+                     and recording.path_of(r).exists()]})
 
 
 def _sample(rec, label):
@@ -187,6 +222,8 @@ def minutes_page(request, pk):
             (label, i < status_index, i == status_index) for i, label in
             enumerate(["Draft", "In Review", "Approved", "Signed"])],
         "comments": comments, "open_comments": v.comments.filter(status=MinutesComment.OPEN).count(),
+        "to_do": sum(1 for x in v.comments.all() if x.to_do), "edit_key": request.GET.get("edit", ""),
+        "edit_comment": request.GET.get("for", ""),
         "can_comment": minutes.can_comment(request.user, v), "can_reopen": minutes.can_reopen(request.user, v),
         "versions": m.minutes_versions.all(), "transcript": transcribe.lines(m), "t_state": transcribe.state(m),
         "recipients": minutes.recipients(m), "signature_rule": minutes.signature_rule(m),
@@ -205,7 +242,7 @@ def minutes_act(request, pk, number):
     base = reverse("cadence:minutes", args=[m.pk])
     url = f"{base}?v={v.number}"
     try:
-        if act in ("save", "review", "refresh", "draft", "decide", "send") and not run:
+        if act in ("save", "review", "refresh", "edit", "done", "decide", "send") and not run:
             raise PermissionDenied
         if act in ("save", "review"):
             texts = {k[5:]: val for k, val in request.POST.items() if k.startswith("text:")}
@@ -218,13 +255,19 @@ def minutes_act(request, pk, number):
         elif act == "refresh":
             minutes.refresh(v)
             messages.success(request, "Facts refreshed from the meeting; your text is kept.")
-        elif act == "draft":
-            minutes.back_to_draft(v)
-            messages.success(request, "Back to draft: change the text, then send it for review again.")
+        elif act == "edit":
+            c = None
+            if request.POST.get("comment"):
+                c = get_object_or_404(MinutesComment, pk=request.POST["comment"], version=v)
+            minutes.edit(v, request.POST.get("section", ""), request.POST.get("text", ""), person, c)
+            messages.success(request, "Change made in the minutes." + (" The comment is marked done." if c else ""))
+        elif act == "done":
+            minutes.mark_done(get_object_or_404(MinutesComment, pk=request.POST.get("comment"), version=v), person)
         elif act == "comment":
             if not minutes.can_comment(request.user, v):
                 raise PermissionDenied
-            minutes.comment(v, person, request.POST.get("text", ""), request.POST.get("section", ""))
+            minutes.comment(v, person, request.POST.get("text", ""), request.POST.get("section", ""),
+                            request.POST.get("suggestion", "") if request.POST.get("suggest") else "")
             messages.success(request, "Comment sent to the secretary.")
         elif act == "decide":
             c = get_object_or_404(MinutesComment, pk=request.POST.get("comment"), version=v)

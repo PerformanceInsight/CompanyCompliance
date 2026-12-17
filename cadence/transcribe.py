@@ -204,7 +204,8 @@ def lines(m):
             ms = offset + u["start"]
             s = ms // 1000
             out.append({"at": f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}", "name": r.speaker_name(u["speaker"]),
-                        "label": u["speaker"], "part": r.part, "text": u["text"]})
+                        "label": u["speaker"], "part": r.part, "rec": r.pk, "sec": u["start"] // 1000,
+                        "text": u["text"]})
     return out
 
 

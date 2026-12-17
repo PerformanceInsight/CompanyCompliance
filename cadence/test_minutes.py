@@ -230,6 +230,9 @@ class MinutesTests(Media):
             minutes.approve(v, self.me)                             # open comment
         minutes.decide(c, MinutesComment.ACCEPTED, self.thandi, "Done")
         with self.assertRaises(ValidationError):
+            minutes.approve(v, self.me)                             # accepted, change not made yet
+        minutes.edit(v, c.section, "Thandi Mokoena opened.", self.thandi, c)
+        with self.assertRaises(ValidationError):
             minutes.approve(v, self.thandi)                         # only the chair
         minutes.approve(v, self.me)
         minutes.sign(v, self.me, ip="10.0.0.5", user=self.admin)
@@ -249,6 +252,40 @@ class MinutesTests(Media):
         v2 = minutes.reopen(v, self.me, "Wrong date", self.admin)
         v.refresh_from_db()
         self.assertEqual((v.status, v2.number, v2.status), (MinutesVersion.SUPERSEDED, 2, MinutesVersion.DRAFT))
+
+    def test_changes_are_made_during_the_review(self):
+        v = minutes.current(self.closed())
+        minutes.save_text(v, {v.content["sections"][0]["key"]: "First wording."})
+        minutes.send_for_review(v)
+        key = v.content["sections"][0]["key"]
+        # a suggestion goes into the text the moment it is accepted; the comment is then done
+        s = minutes.comment(v, self.thandi, "", key, suggestion="Better wording.")
+        with self.assertRaises(ValidationError):
+            minutes.comment(v, self.thandi, "", "", suggestion="No point picked")
+        minutes.decide(s, MinutesComment.ACCEPTED, self.me)
+        v.refresh_from_db(); s.refresh_from_db()
+        self.assertEqual(minutes.section_text(v, key), "Better wording.")
+        self.assertEqual((s.old_text, s.new_text, s.to_do), ("First wording.", "Better wording.", False))
+        sec = v.content["sections"][0]
+        self.assertEqual((sec["review_was"], sec["changed"]), ("First wording.", True))
+        # decided comments are locked; a rejection needs a reason
+        with self.assertRaises(ValidationError):
+            minutes.decide(s, MinutesComment.REJECTED, self.me, "Changed my mind")
+        r = minutes.comment(v, self.thandi, "Leave out the jokes.", key)
+        with self.assertRaises(ValidationError):
+            minutes.decide(r, MinutesComment.REJECTED, self.me)
+        minutes.decide(r, MinutesComment.REJECTED, self.me, "There were none.")
+        # an accepted plain comment waits until its change is made or marked done
+        p = minutes.comment(v, self.thandi, "Add who presented.", key)
+        minutes.decide(p, MinutesComment.ACCEPTED, self.me)
+        self.assertEqual(minutes.waiting(v), [p])
+        with self.assertRaises(ValidationError):
+            minutes.approve(v, self.me)
+        minutes.mark_done(p, self.me)
+        minutes.approve(v, self.me)
+        self.assertEqual(v.status, MinutesVersion.APPROVED)
+        with self.assertRaises(ValidationError):
+            minutes.edit(v, key, "Too late", self.me)              # approved = locked
 
     def test_comments_only_while_the_review_is_open(self):
         v = minutes.current(self.closed())
@@ -287,6 +324,10 @@ class MinutesScreenTests(Media):
         r = c.post(f"/meetings/{m.pk}/recording/{rid}/finish/", {"last_seq": "2"})
         self.assertEqual(r.json()["missing"], [])
         self.assertEqual(c.get(f"/meetings/{m.pk}/recording/{rid}/file/").status_code, 200)
+        r = c.get(f"/meetings/{m.pk}/recording/{rid}/file/?play=1", headers={"Range": "bytes=2-4"})
+        self.assertEqual((r.status_code, r["Content-Range"], r.content), (206, "bytes 2-4/60", b"xxx"))
+        self.assertEqual(c.get(f"/meetings/{m.pk}/recording/{rid}/file/?play=1",
+                               headers={"Range": "bytes=99-"}).status_code, 416)
         # someone invited but not running the meeting can't record or download the audio
         c2 = self.web(self.outsider_login)
         self.back()
@@ -297,7 +338,7 @@ class MinutesScreenTests(Media):
         c = self.web()
         self.assertEqual(c.get(f"/meetings/{m.pk}/").status_code, 200)
         self.assertEqual(c.get(f"/meetings/{m.pk}/room/?at=close").status_code, 200)
-        self.assertEqual(c.get(f"/meetings/{m.pk}/transcript/").status_code, 200)
+        self.assertContains(c.get(f"/meetings/{m.pk}/transcript/"), 'id="audio"')
         self.assertEqual(c.get(f"/meetings/{m.pk}/transcript.txt").status_code, 200)
         self.assertEqual(c.get(f"/meetings/{m.pk}/transcript.pdf").status_code, 200)
         r = c.get(f"/meetings/{m.pk}/minutes/")
@@ -316,7 +357,15 @@ class MinutesScreenTests(Media):
         self.back()
         comment = v.comments.get()
         c = self.web()
-        c.post(f"/meetings/{m.pk}/minutes/1/act/", {"act": "decide", "comment": comment.pk, "decision": "rejected"})
+        c.post(f"/meetings/{m.pk}/minutes/1/act/", {"act": "decide", "comment": comment.pk, "decision": "rejected",
+                                                    "answer": "It was not discussed."})
+        key = v.content["sections"][0]["key"]
+        self.assertContains(c.get(f"/meetings/{m.pk}/minutes/?edit={key}"), 'value="edit"')
+        c.post(f"/meetings/{m.pk}/minutes/1/act/", {"act": "edit", "section": key, "text": "Tidied in review."})
+        self.back()
+        v.refresh_from_db()
+        self.assertEqual(minutes.section_text(v, key), "Tidied in review.")
+        c = self.web()
         c.post(f"/meetings/{m.pk}/minutes/1/act/", {"act": "approve"})
         c.post(f"/meetings/{m.pk}/minutes/1/act/", {"act": "sign"})
         self.back()
