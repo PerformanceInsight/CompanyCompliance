@@ -114,6 +114,32 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Ordinary = more than %, special = at least % (meeting type, else company rule / country pack). Register numbers
   `RES-<year>-<nnn>` per company, given when signed (`next_number`, company row locked). Nothing is deleted.
 
+## Company compliance (`compliance/services.py` rules, `views.py`, `admin_views.py`, `pack.py`)
+
+- Design: Compliance requirements and alerts. `ComplianceType` per company (defaults in `pack.DEFAULT_TYPES`, made by
+  `org.services.create_company` and migration 0002). `Requirement` at a company or business unit: type, responsible
+  person (active user), optional extra alert group, frequency (`MONTHS`; once; ongoing = no due date), evidence kind
+  (document, signed minutes of a meeting type, signed resolution, written confirmation). Never deleted (inactive).
+- `Period`: one open period per requirement (constraint). Evidence (`Evidence`, never deleted) goes into the open
+  period; Mark Complete needs evidence, no future date, and opens the next period from the OLD due date + frequency
+  (or the date typed). Once = Done after completion; ongoing never completes (status from having evidence).
+- Status (`with_status`, never stored): Overdue (past due), Due Soon (within the level's largest
+  `alert_days_before`), Compliant; ongoing without evidence = No Evidence. Overdue and No Evidence are
+  non-compliant; roll-up = the level and everything below ("x of y", `rollup`, `by_level`).
+- Signed minutes (`cadence.minutes.sign` → `services.minutes_signed`) close requirements asking for that meeting
+  type's minutes at the meeting's level or above; one meeting's minutes are used once per requirement.
+- Alerts (`send_alerts`, from `daily` in `daily_jobs`): most urgent step reached (`step_for`), then daily (-N), once
+  (-1) or none after the due date (rules `alert_days_before`, `alert_after_due`); to the responsible person, the
+  COMPLIANCE_GROUP role holders at the level or above and the extra group; `AlertSent` per period+step+person, one
+  email per person per run, deep links. Paused while the module is read-only or unlicensed.
+- `record_day` (daily): `Snapshot` per level and `Incident` open/close; feed Days Compliant and the Incident Log.
+- Country pack templates (`pack.ZA`, keys stored on requirements: never rename) only prefill New Requirement
+  (`?template=`), with `suggest_due` from the company's year end. Not legal advice: keep descriptions short pointers.
+- Permissions: module users see all requirements; add/change_requirement to add/edit; add_evidence or being the
+  responsible person to add evidence and Mark Complete. Admin › Compliance (`compliance_setup`, no namespace).
+- Not built yet (phase 5 rest): registers (directors, shares, beneficial ownership) with as-at history, organogram,
+  report library and compliance/filing packs; the trends dashboard is phase 6.
+
 ## UI rules
 
 - Look = SCI + the signed-off prototype: CSS variables in `core/templates/core/_css.html` (light/dark, never

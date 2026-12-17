@@ -348,6 +348,9 @@ def sign(v, person, ip=None, user=None):
     v.pdf = documents.store(upload, title=f"Minutes: {v.meeting.title} (version {v.number})", user=user,
                             node=v.meeting.node, attached_to=v, section="minutes")
     v.save(update_fields=["status", "signed_by", "signed_at", "signed_ip", "sign_method", "pdf"])
+    from compliance.services import minutes_signed
+
+    minutes_signed(v, person)   # requirements asking for this meeting type's signed minutes close themselves
     return v
 
 

@@ -1,0 +1,25 @@
+{% extends "core/base.html" %}{% block title %}{% if req %}Edit Requirement{% else %}New Requirement{% endif %}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a>{% if req %} › <a href="{% url 'compliance:requirement' req.pk %}">{{ req.name }}</a>{% endif %}</div>
+<h1>{% if req %}Edit Requirement{% else %}New Requirement{% endif %}</h1>
+<p class="sub">{{ company }}{% if template %} · from the South Africa pack: check the details and the due date, then save{% endif %}.</p>
+<div class="card" style="max-width:720px"><form method="post" class="form">{% csrf_token %}{% if template %}<input type="hidden" name="template" value="{{ template.key }}">{% endif %}
+  {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  {% for f in form %}<div id="row-{{ f.name }}">{% include "cadence/_field.html" %}</div>{% endfor %}
+  <div class="row"><button class="btn">Save</button><a class="btn ghost" href="{% if req %}{% url 'compliance:requirement' req.pk %}{% else %}{% url 'compliance:landing' %}{% endif %}">Cancel</a></div>
+</form></div>
+<script>
+/* Meeting type only for signed minutes; no due date for ongoing requirements. */
+(function () {
+  var ev = document.getElementById("id_evidence_kind"), fr = document.getElementById("id_frequency");
+  function sync() {
+    var mt = document.getElementById("row-meeting_type"), due = document.getElementById("row-due_date");
+    if (mt && ev) mt.style.display = ev.value === "minutes" ? "" : "none";
+    if (due && fr) due.style.display = fr.value === "ongoing" ? "none" : "";
+  }
+  if (ev) ev.addEventListener("change", sync);
+  if (fr) fr.addEventListener("change", sync);
+  sync();
+})();
+</script>
+{% endblock %}

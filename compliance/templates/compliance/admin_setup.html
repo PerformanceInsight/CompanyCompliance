@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}Compliance{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Compliance set-up of {{ company|default:"the company" }}. Choose another company in the top bar.</p>
+{% include "org/_tabs.html" %}
+<div class="grid g2r">
+<div class="card"><h3 style="margin-top:0">South Africa Pack</h3>
+  <p class="small muted">Requirements most South African companies have. Add the ones that apply: each opens New Requirement filled in, with a suggested due date to check. Then add your own.</p>
+  {% for x in templates %}<div class="li"><div class="main"><div class="t">{{ x.t.name }}</div><div class="m">{{ x.t.type_name }} · {% if x.t.frequency == 'ongoing' %}ongoing{% elif x.t.frequency == 'half_yearly' %}every 6 months{% elif x.t.frequency == '2_monthly' %}every 2 months{% else %}{{ x.t.frequency }}{% endif %}</div></div>
+    {% if x.added %}<span class="pill valid">Added</span>{% elif can_add_requirement %}<a class="btn sm ghost" href="{% url 'compliance:requirement_new' %}?template={{ x.t.key }}">Add</a>{% endif %}</div>{% endfor %}
+  {% if can_add_requirement %}<div class="row" style="margin-top:10px"><a class="btn" href="{% url 'compliance:requirement_new' %}">+ Custom Requirement</a></div>{% endif %}
+</div>
+<div>
+  <div class="card"><h3 style="margin-top:0">Compliance Types</h3>
+    {% for t in types %}<div class="li" style="padding:7px 0"><div class="main">{{ t.name }}{% if not t.active %} <span class="pill missing">Inactive</span>{% endif %}</div>{% if perms.compliance.change_compliancetype %}<a class="btn sm ghost" href="{% url 'compliance_type' t.pk %}">Edit</a>{% endif %}</div>{% empty %}<p class="muted">None yet.</p>{% endfor %}
+    {% if can_change and company %}<form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input name="new-name" maxlength="80" required placeholder="New type, e.g. Environmental" aria-label="New compliance type"><button class="btn sm">Add</button></form>{% endif %}</div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Alert Schedule</h3>
+    <div class="chips">{% for d in alert_days %}<span class="pill info">{{ d }} day{{ d|pluralize }} before</span>{% endfor %}<span class="pill expired">{{ after_due }}</span></div>
+    <p class="small">To the responsible person, the compliance group of the level (Admin › People and Groups › roles at levels) and any group named on the requirement.{% if perms.org.view_setting %} Change the days in <a href="{% url 'rules' %}">Rules</a>.{% endif %}</p></div>
+</div></div>
+{% endblock %}

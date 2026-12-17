@@ -1,7 +1,41 @@
 {% extends "core/base.html" %}{% block title %}Compliance{% endblock %}
 {% block content %}
-<h1>Compliance</h1>
-<p class="sub">{{ module.name }}: requirements from the South Africa pack, evidence, registers, the organogram and compliance packs.</p>
-<div class="card"><p>The compliance screens are built after the meeting screens. The foundation they stand on (companies, people, groups
-  and rules) is set up under <a href="{% url 'admin_home' %}">Admin</a>.</p></div>
+<div class="between"><div><h1>Compliance</h1><p class="sub">{% if level %}{{ level }}{% if level.level == 'company' %} and its business units{% endif %}. Choose another level in the top bar.{% else %}Add a company under Admin › Organisation first.{% endif %}</p></div>
+  {% if can_add %}<div class="row">{% if perms.compliance.view_compliancetype %}<a class="btn ghost" href="{% url 'compliance_setup' %}">South Africa Pack</a>{% endif %}<a class="btn" href="{% url 'compliance:requirement_new' %}">+ New Requirement</a></div>{% endif %}</div>
+{% if level %}
+<div class="grid g2" style="margin-bottom:14px">
+  <div class="card"><div class="small muted"><b>{% if level.level == 'company' %}Company{% else %}Business Unit{% endif %} Status</b></div>
+    {% if summary.total %}
+    <div class="big {% if summary.non_compliant %}neg{% else %}good{% endif %}" style="margin:6px 0">{% if summary.non_compliant %}Non-Compliant{% else %}Compliant{% endif %}</div>
+    <div>{% if summary.non_compliant %}<b>{{ summary.non_compliant }} of {{ summary.total }}</b> requirement{{ summary.total|pluralize }} non-compliant{% for r in summary.bad|slice:":2" %} · <a href="{% url 'compliance:requirement' r.pk %}">{{ r.name }}</a>{% if r.status == 'overdue' %}, {{ r.overdue_days }} day{{ r.overdue_days|pluralize }} overdue{% else %}, no evidence{% endif %}{% endfor %}{% if summary.non_compliant > 2 %} · and more{% endif %}{% else %}<b>{{ summary.total }} of {{ summary.total }}</b> requirements compliant{% endif %}</div>
+    {% else %}<div class="big" style="margin:6px 0">No Requirements Yet</div><div class="small muted">Add your own, or start from the South Africa pack.</div>{% endif %}</div>
+  <div class="card"><div class="small muted" style="margin-bottom:6px"><b>By Level</b></div>
+    {% for b in by_level %}<div class="li" style="padding:7px 0"><div class="main">{{ b.node }}{% if b.own and by_level|length > 1 %} <span class="small muted">({{ b.node.get_level_display|lower }} level)</span>{% endif %}</div>{% if b.total %}<span class="pill {% if b.non_compliant %}expired{% else %}valid{% endif %}">{% if b.non_compliant %}{{ b.non_compliant }} of {{ b.total }} non-compliant{% else %}{{ b.total }} of {{ b.total }} compliant{% endif %}</span>{% else %}<span class="small muted">No requirements</span>{% endif %}</div>{% endfor %}</div>
+</div>
+<div class="grid g6" style="margin-bottom:14px">
+  <div class="card stat {% if days_compliant %}ok{% endif %}"><div class="k">Days Compliant</div><div class="v">{% if days_compliant is None %}–{% else %}{{ days_compliant }}{% endif %}</div><div class="s">{% if days_compliant is None %}Counted from tomorrow{% else %}In a row{% endif %}</div></div>
+  <a class="card stat {% if summary.non_compliant %}bad{% else %}ok{% endif %}" href="?show=non_compliant"><div class="k">Status Now</div><div class="v">{{ summary.non_compliant }} of {{ summary.total }}</div><div class="s">non-compliant</div></a>
+  <div class="card stat"><div class="k">Due in 30 Days</div><div class="v">{{ due30 }}</div><div class="s">requirement{{ due30|pluralize }}</div></div>
+  <div class="card stat"><div class="k">Due in 60 Days</div><div class="v">{{ due60 }}</div><div class="s">requirement{{ due60|pluralize }}</div></div>
+  <a class="card stat" href="?tab=incidents"><div class="k">Incidents (12 Months)</div><div class="v">{{ incident_count }}</div><div class="s">times it went non-compliant</div></a>
+  <div class="card stat"><div class="k">Days Non-Compliant</div><div class="v">{{ days_non_compliant }}</div><div class="s">in the last 12 months</div></div>
+</div>
+<div class="tabs"><a href="?tab=req" class="{% if tab != 'incidents' %}on{% endif %}">Requirements</a><a href="?tab=incidents" class="{% if tab == 'incidents' %}on{% endif %}">Incident Log</a>{% if user_modules.cadence %}<a href="{% url 'cadence:resolutions' %}">Resolutions</a>{% endif %}</div>
+{% if tab == 'incidents' %}
+<div class="tbl"><table class="stack"><thead><tr><th>Start</th><th>End</th><th>Days</th><th>Requirements</th><th>Types</th></tr></thead><tbody>
+{% for i in incidents %}<tr><td>{{ i.start|date:"j M Y" }}</td><td>{% if i.end %}{{ i.end|date:"j M Y" }}{% else %}<span class="pill expired">Ongoing</span>{% endif %}</td><td>{{ i.days }}</td>
+<td>{% for r in i.requirements.all %}<a href="{% url 'compliance:requirement' r.pk %}">{{ r.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td><td>{% regroup i.requirements.all|dictsort:"compliance_type.name" by compliance_type.name as g %}{% for t in g %}{{ t.grouper }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">No incidents in the last 12 months. The daily check at 07:00 records them.</td></tr>{% endfor %}</tbody></table></div>
+{% else %}
+<form class="filters" method="get">
+  <label>Show<select name="show" onchange="this.form.submit()">{% for k, l in shows %}<option value="{{ k }}"{% if k == show %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Compliance type<select name="type" onchange="this.form.submit()"><option value="">All types</option>{% for t in types %}<option{% if t == type %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <noscript><button class="btn sm ghost">Show</button></noscript></form>
+<div class="tbl"><table class="stack"><thead><tr><th>Requirement</th><th>Type</th><th>Level</th><th>Responsible</th><th>Due</th><th>Status</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="{% url 'compliance:requirement' r.pk %}"><b>{{ r.name }}</b></a><div class="small muted">{{ r.get_frequency_display }}</div></td><td>{{ r.compliance_type }}</td><td>{{ r.node }}</td><td>{{ r.responsible }}</td>
+<td class="{% if r.status == 'overdue' %}neg{% endif %}">{% if r.period and r.period.due_date %}{{ r.period.due_date|date:"j M Y" }}{% elif r.period %}Ongoing{% else %}Done{% endif %}</td><td><span class="pill {{ r.pill }}">{{ r.status_label }}</span></td></tr>
+{% empty %}<tr><td colspan="6" class="muted">{% if summary.total %}Nothing matches.{% else %}No requirements yet.{% if can_add %} <a href="{% url 'compliance:requirement_new' %}">Add one</a>{% if perms.compliance.view_compliancetype %}, or pick from the <a href="{% url 'compliance_setup' %}">South Africa pack</a>{% endif %}.{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">Showing {{ rows|length }} of {{ summary.total }}. Due Soon = inside the first alert (the level's alert days, Admin › Rules). Alerts go to the responsible person and the level's compliance group.</p>
+{% endif %}
+{% endif %}
 {% endblock %}

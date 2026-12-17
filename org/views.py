@@ -75,11 +75,20 @@ def checklist(account):
         {"title": "Rules", "what": "Alert days, resolution thresholds, recording retention and other rules "
                                    "(South Africa pack defaults).",
          "done": rule_book_set(), "url": "rules", "optional": True},
+        {"title": "Compliance requirements", "what": "Add the company's compliance requirements, from the South "
+                                                    "Africa pack or your own, each with a responsible person.",
+         "done": _has_requirements(), "url": "compliance_setup", "optional": True},
         {"title": "Two-factor sign-in", "what": "Decide whether everyone must use two-factor sign-in.",
          "done": account.two_factor == Account.TWO_FACTOR_REQUIRED, "url": "security", "optional": True},
         {"title": "Licence", "what": "Each module's licence (free until you add a paid one).", "done": licensed,
          "url": "subscription"},
     ]
+
+
+def _has_requirements():
+    from compliance.models import Requirement
+
+    return Requirement.objects.exists()
 
 
 def rule_book_set():

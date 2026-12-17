@@ -34,6 +34,7 @@ urlpatterns = [
     path("", include("org.urls")),
     path("", include("records.urls")),
     path("", include("cadence.admin_urls")),
+    path("", include("compliance.admin_urls")),
     path("meetings/", include(("cadence.urls", "cadence"))),
     path("compliance/", include(("compliance.urls", "compliance"))),
 ]
