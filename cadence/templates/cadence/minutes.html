@@ -18,12 +18,14 @@
   {% else %}<p class="muted" style="margin:0">The secretary is still writing the minutes.</p>{% endif %}
 {% elif v.status == 'review' %}
   <div class="between"><div><b>In review</b> until {{ v.review_deadline|date:"j F Y H:i" }}{% if not v.review_open %} <span class="pill missing">closed</span>{% endif %}.
-    {% if open_comments %}<span class="small neg">{{ open_comments }} comment{{ open_comments|pluralize }} still to accept or reject.</span>{% else %}<span class="small muted">No open comments.</span>{% endif %}</div>
+    {% if open_comments %}<span class="small neg">{{ open_comments }} comment{{ open_comments|pluralize }} still to accept or reject.</span>{% endif %}
+    {% if to_do %}<span class="small neg">{{ to_do }} accepted change{{ to_do|pluralize }} still to make in the minutes.</span>{% endif %}
+    {% if not open_comments and not to_do %}<span class="small muted">Nothing waiting.</span>{% endif %}</div>
   <div class="row">
-    {% if run %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="inline">{% csrf_token %}<input type="hidden" name="act" value="draft"><button class="btn ghost">Back to Draft (Change the Text)</button></form>{% endif %}
-    {% if is_chair %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="inline">{% csrf_token %}<input type="hidden" name="act" value="approve"><button class="btn"{% if open_comments %} disabled title="Every comment must be accepted or rejected first"{% endif %}>Approve (Chair)</button></form>{% endif %}
+    {% if is_chair %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="inline">{% csrf_token %}<input type="hidden" name="act" value="approve"><button class="btn"{% if open_comments or to_do %} disabled title="Every comment must be dealt with and every accepted change made first"{% endif %}>Approve (Chair)</button></form>{% endif %}
   </div></div>
-  {% if not is_chair %}<p class="small muted" style="margin-bottom:0">The chair ({{ m.chair|default:"not set" }}) approves once every comment is dealt with.</p>{% endif %}
+  {% if run %}<p class="small muted" style="margin-bottom:0">Change the text here during the review: Edit on a point, or Make the Change on an accepted comment. Accepted suggested wording goes in by itself.</p>{% endif %}
+  {% if not is_chair %}<p class="small muted" style="margin-bottom:0">The chair ({{ m.chair|default:"not set" }}) approves once every comment is dealt with and every accepted change is made.</p>{% endif %}
 {% elif v.status == 'approved' %}
   <div class="between"><div><b>Approved</b> by {{ v.approved_by }} on {{ v.approved_at|date:"j F Y H:i" }}. The text is locked.</div>
   {% if is_chair %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="inline" onsubmit="return confirm('Sign the minutes now? Your name, the time and your computer\'s address are recorded.')">{% csrf_token %}<input type="hidden" name="act" value="sign"><button class="btn">Sign</button></form>
@@ -65,9 +67,15 @@ In-app sign-off{% if v.signed_ip %} · IP {{ v.signed_ip }}{% endif %}</div>
   {% regroup c.sections by section_title as groups %}
   {% for g in groups %}<h2 style="margin:18px 0 4px">{{ g.grouper }}</h2>
     {% for s in g.list %}<div style="margin:0 0 12px{% if s.level > 1 %};padding-left:{{ s.level|add:-1 }}6px{% endif %}">
-      <h3 style="margin:8px 0 4px">{{ s.no }} {{ s.title }}{% if s.presenter %} <span class="small muted">· {{ s.presenter }}</span>{% endif %}</h3>
-      {% if v.status == 'draft' and run %}<textarea name="text:{{ s.key }}" rows="{% if s.text|length > 300 %}6{% else %}3{% endif %}" placeholder="What was discussed and agreed" style="width:100%">{{ s.text }}</textarea>
+      <h3 style="margin:8px 0 4px" id="sec-{{ s.key }}">{{ s.no }} {{ s.title }}{% if s.presenter %} <span class="small muted">· {{ s.presenter }}</span>{% endif %}
+        {% if v.status == 'review' and s.changed %}<span class="pill soon" title="Changed during the review">Changed</span>{% endif %}
+        {% if v.status == 'review' and run and edit_key != s.key %}<a class="btn sm ghost" href="?v={{ v.number }}&amp;edit={{ s.key }}#sec-{{ s.key }}">Edit</a>{% endif %}</h3>
+      {% if v.status == 'review' and run and edit_key == s.key %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="form">{% csrf_token %}<input type="hidden" name="act" value="edit"><input type="hidden" name="section" value="{{ s.key }}">{% if edit_comment %}<input type="hidden" name="comment" value="{{ edit_comment }}">{% endif %}
+        <textarea name="text" rows="6" style="width:100%" autofocus>{{ s.text }}</textarea>
+        <div class="row"><button class="btn sm">Save the Change{% if edit_comment %} (Comment Done){% endif %}</button><a class="btn sm ghost" href="?v={{ v.number }}#sec-{{ s.key }}">Cancel</a></div></form>
+      {% elif v.status == 'draft' and run %}<textarea name="text:{{ s.key }}" rows="{% if s.text|length > 300 %}6{% else %}3{% endif %}" placeholder="What was discussed and agreed" style="width:100%">{{ s.text }}</textarea>
       {% elif s.text %}<p>{{ s.text|linebreaksbr }}</p>{% elif not s.items and not s.carried %}<p class="muted">Discussed.</p>{% endif %}
+      {% if v.status == 'review' and s.changed %}<details class="small muted"><summary>Wording before the review</summary><p>{{ s.review_was|default:"(empty)"|linebreaksbr }}</p></details>{% endif %}
       {% if s.deferred %}<p class="small"><span class="pill soon">Deferred to the next meeting</span></p>{% endif %}
       {% for i in s.carried %}<p class="small" style="margin:3px 0"><span class="kind {{ i.kind }}">{{ i.kind_label|upper }}</span> {{ i.code }} {{ i.title }}{% if i.responsible %} · {{ i.responsible }}{% endif %}{% if i.due %} · {{ i.due }}{% endif %} · <b>{{ i.status }}</b>{% if i.progress %} · {{ i.progress }}{% endif %}</p>{% endfor %}
       {% for i in s.items %}<p class="small" style="margin:3px 0"><span class="kind {{ i.kind }}">{{ i.kind_label|upper }}</span> {{ i.code }} {{ i.title }}{% if i.responsible %} · {{ i.responsible }}{% endif %}{% if i.due %} · {{ i.due }}{% endif %}{% if i.rating %} · {{ i.rating }}{% endif %}{% if i.resolution %} · requires a resolution{% endif %}{% if i.deferred %} · deferred{% endif %}</p>{% endfor %}
@@ -80,21 +88,40 @@ In-app sign-off{% if v.signed_ip %} · IP {{ v.signed_ip }}{% endif %}</div>
   {% if c.closed %}<p>The meeting closed at {{ c.closed }}.</p>{% endif %}
   {% if v.status == 'draft' and run %}<div class="row" style="position:sticky;bottom:0;background:var(--card);padding:10px 0;border-top:1px solid var(--line)">
     <button class="btn ghost" name="act" value="save">Save Draft</button>
-    <button class="btn" name="act" value="review" onclick="return confirm('Send the minutes for review now? The text is locked until you take them back to draft.')">Save and Send for Review</button></div>
+    <button class="btn" name="act" value="review" onclick="return confirm('Send the minutes for review now? You can still change the text during the review.')">Save and Send for Review</button></div>
   </form>{% endif %}{% endwith %}
 </div>
 
 {% if v.status == 'review' %}
 <aside class="card"><h3 style="margin-top:0">Review Comments</h3>
   {% if not run %}<p class="small muted">{% if comments_all %}Everyone reviewing sees the comments.{% else %}Only the secretary sees your comments.{% endif %}</p>{% endif %}
-  {% for cm in comments %}<div class="cmt"><b>{{ cm.person }}</b>{% if cm.section_title %} on {{ cm.section_title }}{% endif %} <span class="small muted">{{ cm.created|date:"j M H:i" }}</span><br>{{ cm.text|linebreaksbr }}
-    <div class="row" style="margin-top:6px">{% if cm.status == 'open' and run %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="row">{% csrf_token %}<input type="hidden" name="act" value="decide"><input type="hidden" name="comment" value="{{ cm.pk }}"><input name="answer" placeholder="Answer (optional)" style="min-width:0;flex:1"><button class="btn sm" name="decision" value="accepted">Accept</button><button class="btn sm ghost" name="decision" value="rejected">Reject</button></form>
-    {% else %}<span class="pill {% if cm.status == 'accepted' %}valid{% elif cm.status == 'rejected' %}missing{% else %}soon{% endif %}">{{ cm.get_status_display }}</span>{% if cm.answer %} <span class="small muted">{{ cm.answer }}</span>{% endif %}{% endif %}</div></div>
+  {% for cm in comments %}<div class="cmt"><b>{{ cm.person }}</b>{% if cm.section_title %} on <a href="#sec-{{ cm.section }}">{{ cm.section_title }}</a>{% endif %} <span class="small muted">{{ cm.created|date:"j M H:i" }}</span><br>{{ cm.text|linebreaksbr }}
+    {% if cm.suggestion %}<div class="small" style="margin-top:6px;padding:6px 8px;border-left:3px solid var(--accent);background:var(--grey-bg)"><b>Suggested wording:</b><br>{{ cm.suggestion|linebreaksbr }}</div>{% endif %}
+    <div class="row" style="margin-top:6px">
+    {% if cm.status == 'open' %}{% if run %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="row" style="flex:1">{% csrf_token %}<input type="hidden" name="act" value="decide"><input type="hidden" name="comment" value="{{ cm.pk }}"><input name="answer" placeholder="Answer (needed to reject)" style="min-width:0;flex:1"><button class="btn sm" name="decision" value="accepted"{% if cm.suggestion %} title="Puts the suggested wording into the minutes"{% endif %}>Accept{% if cm.suggestion %} Wording{% endif %}</button><button class="btn sm ghost" name="decision" value="rejected">Reject</button></form>
+      {% else %}<span class="pill soon">Open</span>{% endif %}
+    {% elif cm.to_do %}<span class="pill soon">Accepted: change to make</span>{% if cm.answer %} <span class="small muted">{{ cm.answer }}</span>{% endif %}
+      {% if run %}{% if cm.section %}<a class="btn sm" href="?v={{ v.number }}&amp;edit={{ cm.section }}&amp;for={{ cm.pk }}#sec-{{ cm.section }}">Make the Change</a>{% endif %}
+      <form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="inline">{% csrf_token %}<input type="hidden" name="act" value="done"><input type="hidden" name="comment" value="{{ cm.pk }}"><button class="btn sm ghost" title="The change is made (for example in several points)">Mark Done</button></form>{% endif %}
+    {% elif cm.status == 'accepted' %}<span class="pill valid">Accepted: changed</span>{% if cm.answer %} <span class="small muted">{{ cm.answer }}</span>{% endif %}
+      {% if cm.new_text or cm.old_text %}<details class="small" style="width:100%"><summary class="muted">What changed</summary><p class="muted" style="margin:4px 0"><b>Before:</b> {{ cm.old_text|default:"(empty)"|linebreaksbr }}</p><p style="margin:4px 0"><b>After:</b> {{ cm.new_text|default:"(empty)"|linebreaksbr }}</p></details>{% endif %}
+    {% else %}<span class="pill missing">Rejected</span> <span class="small muted">{{ cm.answer }}</span>{% endif %}
+    </div></div>
   {% empty %}<p class="small muted">No comments yet.</p>{% endfor %}
-  {% if can_comment %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="form" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="act" value="comment">
-    <label>On<select name="section"><option value="">The minutes as a whole</option>{% for s in c.sections %}<option value="{{ s.key }}">{{ s.no }} {{ s.title|truncatechars:60 }}</option>{% endfor %}</select></label>
-    <label>Comment<textarea name="text" rows="3" required></textarea></label><div><button class="btn">Send Comment</button></div></form>{% endif %}
-  {% if run and open_comments == 0 and comments %}<p class="small muted">Changed the text for an accepted comment? Take the minutes back to draft, change it, then send them for review again.</p>{% endif %}
+  {% if can_comment %}<form method="post" action="{% url 'cadence:minutes_act' m.pk v.number %}" class="form" style="margin-top:12px" id="cmtForm">{% csrf_token %}<input type="hidden" name="act" value="comment">
+    <label>On<select name="section" id="cmtSection"><option value="">The minutes as a whole</option>{% for s in c.sections %}<option value="{{ s.key }}" data-text="{{ s.text }}">{{ s.no }} {{ s.title|truncatechars:60 }}</option>{% endfor %}</select></label>
+    <label>Comment<textarea name="text" rows="3"></textarea></label>
+    <label class="small" id="suggestBox" style="display:none"><input type="checkbox" name="suggest" value="1" id="suggestOn"> Suggest new wording for this point</label>
+    <textarea name="suggestion" id="suggestion" rows="5" style="display:none;width:100%"></textarea>
+    <div><button class="btn">Send Comment</button></div></form>
+  <script>
+  (function () {
+    var sel = document.getElementById("cmtSection"), box = document.getElementById("suggestBox"), on = document.getElementById("suggestOn"), ta = document.getElementById("suggestion");
+    function show() { var o = sel.options[sel.selectedIndex]; box.style.display = sel.value ? "" : "none"; if (!sel.value) on.checked = false; ta.style.display = on.checked ? "" : "none"; if (on.checked && !ta.dataset.touched) ta.value = o.dataset.text || ""; }
+    sel.onchange = function () { ta.dataset.touched = ""; show(); }; on.onchange = show; ta.oninput = function () { ta.dataset.touched = "1"; };
+    document.getElementById("cmtForm").onsubmit = function () { if (!this.text.value.trim() && !on.checked) { alert("Type your comment."); return false; } };
+  })();
+  </script>{% endif %}
 </aside>
 {% elif v.status == 'draft' and run and transcript %}
 <aside class="card" style="max-height:80vh;overflow:auto"><h3 style="margin-top:0">Transcript</h3><p class="small muted">For checking wording. <a href="{% url 'cadence:transcript' m.pk %}">Name the speakers</a>.</p>

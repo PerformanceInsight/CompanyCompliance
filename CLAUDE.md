@@ -89,6 +89,12 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Transcription: AssemblyAI EU (`ASSEMBLYAI_*` in `.env`), polled (no webhook: the office server is not reachable),
   DELETE at the service straight after saving. Worker `manage.py cadence_worker` (systemd `pi-company-worker`,
   `scripts/ubuntu/install_worker.sh`, run by setup and update; start.sh on a Mac). Without a key parts wait.
+- Review (no going back to draft): reviewers comment per point, optionally with suggested wording; the secretary
+  accepts (suggestion applied at once) or rejects (reason required) once, then the comment is locked. Accepted plain
+  comments are to-dos until the secretary changes the text in review (`minutes.edit`, with the comment) or marks
+  them done; approval waits for all of them. Points changed in review keep `review_was` and show "Changed".
+- Transcript page: a player for saved parts (`recording_file?play=1`, byte ranges for Safari and seeking, run only);
+  clicking a transcript line plays from there.
 - Minutes: `MinutesVersion` Draft → In review → Approved (chair) → Signed (chair, in-app: name, time, IP; Zoho Sign
   later) → sent with the transcript PDF; Reopen = next version, old Superseded. Draft v1 starts at close/adjourn
   (`services.close`). `content` is a snapshot from `minutes.build`; the secretary's text per point is kept on refresh.

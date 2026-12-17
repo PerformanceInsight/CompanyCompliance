@@ -1,4 +1,28 @@
-{% extends "core/base.html" %}{% load pi_text %}{% block title %}Transcript{% endblock %}
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Transcript{% if run and playable %}
+<style>.tline{cursor:pointer;border-radius:6px;padding:2px 4px;margin-left:-4px}.tline:hover{background:var(--grey-bg)}.tline.on{background:var(--grey-bg);box-shadow:inset 3px 0 0 var(--accent)}</style>
+<script>
+(function () {
+  var a = document.getElementById("audio"), pick = document.getElementById("partPick");
+  function use(rec, sec, play) {
+    var opt = pick && pick.querySelector('option[value="' + rec + '"]');
+    if (pick ? !opt : String(a.dataset.rec) !== String(rec)) return;
+    if (String(a.dataset.rec) !== String(rec)) { a.src = opt.dataset.src; a.dataset.rec = rec; if (pick) pick.value = rec; }
+    var go = function () { a.currentTime = sec || 0; if (play) a.play(); };
+    if (a.readyState >= 1) go(); else a.addEventListener("loadedmetadata", go, {once: true});
+  }
+  if (pick) pick.onchange = function () { use(pick.value, 0, false); };
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".tline"));
+  rows.forEach(function (p) { p.onclick = function () { use(p.dataset.rec, +p.dataset.sec, true); }; });
+  /* Show which line is playing. */
+  a.addEventListener("timeupdate", function () {
+    var t = a.currentTime, cur = null;
+    rows.forEach(function (p) { if (p.dataset.rec === String(a.dataset.rec) && +p.dataset.sec <= t) cur = p; });
+    rows.forEach(function (p) { p.classList.toggle("on", p === cur); });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}
 {% block content %}
 <div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a> › <a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div>
 <div class="between"><div><h1>Transcript: {{ m.title }}</h1><p class="sub">{{ m.actual_start|default:m.start|date:"l j F Y" }} · {{ m.meeting_type }}</p></div>
@@ -18,10 +42,18 @@
 </tbody></table></div>
 {% endif %}
 
+{% if run and playable %}
+<div class="card" style="margin-bottom:16px" id="player"><div class="between"><h2 style="margin:0">Listen</h2>
+  {% if playable|length > 1 %}<select id="partPick" aria-label="Part">{% for r in playable %}<option value="{{ r.pk }}" data-src="{% url 'cadence:recording_file' m.pk r.pk %}?play=1">Part {{ r.part }} ({{ r.started|time:"H:i" }})</option>{% endfor %}</select>{% endif %}</div>
+  <audio id="audio" controls preload="metadata" style="width:100%;margin-top:10px" src="{% url 'cadence:recording_file' m.pk playable.0.pk %}?play=1" data-rec="{{ playable.0.pk }}"></audio>
+  {% if lines %}<p class="small muted" style="margin:6px 0 0">Click a line of the transcript to hear it.</p>{% endif %}
+</div>
+{% endif %}
+
 <div class="grid {% if run and parts %}g2r{% endif %}">
   <div class="card">
     <h2 style="margin-top:0">Full Transcript</h2>
-    {% for l in lines %}<p style="margin:0 0 8px"><span class="small muted">{{ l.at }}</span> <b>{{ l.name }}:</b> {{ l.text }}</p>
+    {% for l in lines %}<p style="margin:0 0 8px"{% if run and playable %} class="tline" data-rec="{{ l.rec }}" data-sec="{{ l.sec }}" title="Play from here"{% endif %}><span class="small muted">{{ l.at }}</span> <b>{{ l.name }}:</b> {{ l.text }}</p>
     {% empty %}<p class="muted">{% if state.key == 'off' or state.key == 'none' %}No transcript for this meeting.{% else %}The transcript shows here once it is ready.{% endif %}</p>{% endfor %}
   </div>
   {% if run and parts %}
@@ -36,4 +68,28 @@
   </aside>
   {% endif %}
 </div>
+{% if run and playable %}
+<style>.tline{cursor:pointer;border-radius:6px;padding:2px 4px;margin-left:-4px}.tline:hover{background:var(--grey-bg)}.tline.on{background:var(--grey-bg);box-shadow:inset 3px 0 0 var(--accent)}</style>
+<script>
+(function () {
+  var a = document.getElementById("audio"), pick = document.getElementById("partPick");
+  function use(rec, sec, play) {
+    var opt = pick && pick.querySelector('option[value="' + rec + '"]');
+    if (pick ? !opt : String(a.dataset.rec) !== String(rec)) return;
+    if (String(a.dataset.rec) !== String(rec)) { a.src = opt.dataset.src; a.dataset.rec = rec; if (pick) pick.value = rec; }
+    var go = function () { a.currentTime = sec || 0; if (play) a.play(); };
+    if (a.readyState >= 1) go(); else a.addEventListener("loadedmetadata", go, {once: true});
+  }
+  if (pick) pick.onchange = function () { use(pick.value, 0, false); };
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".tline"));
+  rows.forEach(function (p) { p.onclick = function () { use(p.dataset.rec, +p.dataset.sec, true); }; });
+  /* Show which line is playing. */
+  a.addEventListener("timeupdate", function () {
+    var t = a.currentTime, cur = null;
+    rows.forEach(function (p) { if (p.dataset.rec === String(a.dataset.rec) && +p.dataset.sec <= t) cur = p; });
+    rows.forEach(function (p) { p.classList.toggle("on", p === cur); });
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

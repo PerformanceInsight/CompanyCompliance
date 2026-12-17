@@ -703,11 +703,21 @@ class MinutesComment(models.Model):
     section = models.CharField(max_length=40, blank=True, help_text="A section key, empty = the whole minutes.")
     section_title = models.CharField(max_length=260, blank=True)
     text = models.TextField()
+    suggestion = models.TextField(blank=True, help_text="Proposed new wording for the section; applied on accept.")
     status = models.CharField(max_length=10, choices=STATUSES, default=OPEN)
     answer = models.CharField(max_length=500, blank=True)
     decided_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     decided_at = models.DateTimeField(null=True, blank=True)
+    done_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    done_at = models.DateTimeField(null=True, blank=True, help_text="When the accepted change was made.")
+    old_text = models.TextField(blank=True)
+    new_text = models.TextField(blank=True)
     created = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def to_do(self):
+        """Accepted, but the change isn't in the minutes yet."""
+        return self.status == self.ACCEPTED and self.done_at is None
 
     class Meta:
         verbose_name = "minutes comment"
