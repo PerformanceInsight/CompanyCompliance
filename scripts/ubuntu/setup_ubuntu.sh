@@ -12,11 +12,12 @@
 # Run it from the app folder, ideally /opt/pi-company-insight. Safe to run again: it skips what is done.
 #
 # What it sets up:
-#   - packages: PostgreSQL 16, Python 3.12, Caddy (HTTPS), firewall
+#   - packages: PostgreSQL 16, Python 3.12, Caddy (HTTPS), ffmpeg (recordings), firewall
 #   - a system user "picompany" that runs the app; it may write only media/, logs/, backups/ and staticfiles/
 #   - the database company_insight (owned by picompany, reached through the local socket, no password)
 #   - .env with a new secret key and the server's name and address
-#   - systemd: pi-company (the app, starts with the server), daily jobs at 07:00, backups at 22:30
+#   - systemd: pi-company (the app, starts with the server), pi-company-worker (meeting transcripts),
+#     daily jobs at 07:00, backups at 22:30
 #   - Caddy on ports 80 and 443 with its own certificate authority; http://<server-name>/certificate hands out
 #     the certificate colleagues install once
 #   - firewall (ufw): only SSH, 80 and 443 open, plus Remote Desktop (3389) if it is in use;
@@ -73,7 +74,7 @@ if [ $HAVE_SYSTEMD = 1 ]; then timedatectl set-timezone Africa/Johannesburg; fi
 say "Installing packages (PostgreSQL, Python, Caddy, firewall)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq postgresql python3 python3-venv git curl gnupg ufw fonts-dejavu fonts-liberation >/dev/null
+apt-get install -y -qq postgresql python3 python3-venv git curl gnupg ufw fonts-dejavu fonts-liberation ffmpeg >/dev/null
 if ! command -v caddy >/dev/null; then
   curl -1sLf https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
     | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -177,7 +178,7 @@ if ! manage shell -v 0 -c "from accounts.models import Account; import sys; sys.
   manage create_account "Simpology" --schema simpology --company "Simpology Solutions (Pty) Ltd" --admin "$ADMIN"
 fi
 
-say "Services: the app, daily jobs (07:00) and backups (22:30)"
+say "Services: the app, the worker, daily jobs (07:00) and backups (22:30)"
 cat > /etc/systemd/system/pi-company.service <<EOF
 [Unit]
 Description=Cadence & Compliance Insight
@@ -234,6 +235,7 @@ if [ $HAVE_SYSTEMD = 1 ]; then
   systemctl enable --now pi-company.service pi-company-daily.timer pi-company-backup.timer >/dev/null
   systemctl restart pi-company.service
 fi
+"$APP_DIR/scripts/ubuntu/install_worker.sh"
 
 say "HTTPS (Caddy)"
 mkdir -p /etc/caddy/conf.d /etc/caddy/pi-company

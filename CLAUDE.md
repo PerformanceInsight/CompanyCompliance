@@ -74,6 +74,21 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Audit (`records/audit.py`, `AuditEvent` append-only): signals log every change in `AUDITED_APPS`; hidden values
   (rates) log the field name only.
 
+## Recording, transcripts and minutes (`cadence/recording.py`, `transcribe.py`, `minutes.py`, `minutes_views.py`)
+
+- Recording only in the app: the recorder window (`cadence:recorder`, opened from the room with `window.open("")`
+  first so an open recorder is never reloaded) mixes mic + shared call audio, uploads numbered 5 s chunks (kept
+  once; retries ignored). Stop or a new part joins them (`recording.finish`, missing numbers kept); the worker joins
+  parts whose browser went away. Files under `MEDIA_ROOT/<schema>/recordings/`, only through `recording_file` (run
+  only). ffmpeg (if installed) remuxes so the file has a duration. `delete_expired` (daily jobs) deletes audio after
+  `recording_retention_months`; transcripts stay. Chunk counters are written with `.update()` (no audit per chunk).
+- Transcription: AssemblyAI EU (`ASSEMBLYAI_*` in `.env`), polled (no webhook: the office server is not reachable),
+  DELETE at the service straight after saving. Worker `manage.py cadence_worker` (systemd `pi-company-worker`,
+  `scripts/ubuntu/install_worker.sh`, run by setup and update; start.sh on a Mac). Without a key parts wait.
+- Minutes: `MinutesVersion` Draft → In review → Approved (chair) → Signed (chair, in-app: name, time, IP; Zoho Sign
+  later) → sent with the transcript PDF; Reopen = next version, old Superseded. Draft v1 starts at close/adjourn
+  (`services.close`). `content` is a snapshot from `minutes.build`; the secretary's text per point is kept on refresh.
+
 ## UI rules
 
 - Look = SCI + the signed-off prototype: CSS variables in `core/templates/core/_css.html` (light/dark, never

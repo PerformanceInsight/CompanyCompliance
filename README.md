@@ -31,6 +31,17 @@ Sign in, then open **Admin**. The set-up checklist there walks you through it:
 6. **Security**: make two-step sign-in required for everyone in the account.
 7. **Licence**: one licence per module. Without one, each module runs on its free licence.
 
+## Meetings: recording, transcript and minutes
+
+In the meeting room, whoever runs it clicks **Open the Recorder**: a small window records the room microphone and,
+for Teams or Zoho Meeting in a browser tab, the call's audio (Chrome or Edge: pick the tab, tick "Share tab
+audio"). Keep it open until the meeting closes; it stops by itself. The worker sends the audio to AssemblyAI (EU),
+saves the transcript here and deletes the copy there (set `ASSEMBLYAI_API_KEY` in `.env`). Recordings are deleted
+after the company's retention period (12 months by default, up to 18); the transcript stays.
+
+Closing the meeting starts the draft minutes. The secretary tidies the text, sends them for review, deals with the
+comments; the chair approves and signs; then **Send** emails the signed PDF with the full transcript attached.
+
 ## Security
 
 The same as Safety Compliance Insight: lock-out after repeated wrong passwords, sign-out when idle, two-step
@@ -48,8 +59,8 @@ must trust the certificate once; the script says how.
     ./scripts/ubuntu/update.sh          # later updates, as yourself (not sudo)
 
 With `--port` the app is `https://<IP>:<port>` (for a server shared with other apps; check free ports with
-`sudo ss -ltnp`). The app runs in `/opt/pi-company-insight` as the service `pi-company`, with daily jobs at 07:00 and backups at
-22:30. `./scripts/export_for_move.sh` packs up a Mac's data for the move.
+`sudo ss -ltnp`). The app runs in `/opt/pi-company-insight` as the service `pi-company`, with the worker `pi-company-worker` (transcripts),
+daily jobs at 07:00 and backups at 22:30. `./scripts/export_for_move.sh` packs up a Mac's data for the move.
 
 ## Backups
 

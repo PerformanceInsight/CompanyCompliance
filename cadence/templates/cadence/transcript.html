@@ -1,0 +1,39 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Transcript{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a> › <a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div>
+<div class="between"><div><h1>Transcript: {{ m.title }}</h1><p class="sub">{{ m.actual_start|default:m.start|date:"l j F Y" }} · {{ m.meeting_type }}</p></div>
+  <div class="row">{% if lines %}<a class="btn ghost" href="{% url 'cadence:transcript_download' m.pk 'pdf' %}">Download PDF</a><a class="btn ghost" href="{% url 'cadence:transcript_download' m.pk 'txt' %}">Download Text</a>{% endif %}
+  {% if m.minutes_versions.exists %}<a class="btn" href="{% url 'cadence:minutes' m.pk %}">Minutes</a>{% endif %}</div></div>
+
+<div class="msg{% if state.key == 'failed' %} error{% elif state.key == 'done' %} success{% elif state.key == 'waiting' %} warning{% endif %}">{{ state.text }}</div>
+
+{% if parts %}
+<div class="tbl" style="margin-bottom:16px"><table><thead><tr><th>Part</th><th>Started</th><th>Length</th><th>Transcript</th><th>Audio</th></tr></thead><tbody>
+{% for p in parts %}{% with r=p.rec %}<tr><td>{{ r.part }}</td><td>{{ r.started|time:"H:i" }}</td>
+  <td>{% if r.seconds %}{% if r.seconds < 60 %}{{ r.seconds }} s{% else %}{% widthratio r.seconds 60 1 %} min{% endif %}{% elif r.status == 'recording' %}recording…{% else %}–{% endif %}{% if r.missing %} <span class="small neg" title="Pieces that never arrived">({{ r.missing|length }} gap{{ r.missing|length|pluralize }})</span>{% endif %}</td>
+  <td><span class="pill {% if r.t_status == 'done' %}valid{% elif r.t_status == 'failed' %}expired{% elif r.t_status == 'sent' %}soon{% else %}missing{% endif %}">{{ r.get_t_status_display }}</span>
+    {% if r.t_error %}<div class="small neg">{{ r.t_error }}</div>{% endif %}
+    {% if run and r.t_status == 'failed' %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="act" value="retry"><input type="hidden" name="rec" value="{{ r.pk }}"><button class="btn sm ghost">Try Again</button></form>{% endif %}</td>
+  <td>{% if r.status == 'saved' and run %}<a href="{% url 'cadence:recording_file' m.pk r.pk %}">Download</a> <span class="small muted">kept until {{ r.keep_until|date:"j M Y" }}</span>{% elif r.status == 'deleted' %}<span class="small muted">Deleted {{ r.deleted|date:"j M Y" }} (retention period)</span>{% else %}<span class="small muted">–</span>{% endif %}</td></tr>{% endwith %}{% endfor %}
+</tbody></table></div>
+{% endif %}
+
+<div class="grid {% if run and parts %}g2r{% endif %}">
+  <div class="card">
+    <h2 style="margin-top:0">Full Transcript</h2>
+    {% for l in lines %}<p style="margin:0 0 8px"><span class="small muted">{{ l.at }}</span> <b>{{ l.name }}:</b> {{ l.text }}</p>
+    {% empty %}<p class="muted">{% if state.key == 'off' or state.key == 'none' %}No transcript for this meeting.{% else %}The transcript shows here once it is ready.{% endif %}</p>{% endfor %}
+  </div>
+  {% if run and parts %}
+  <aside class="card"><h3 style="margin-top:0">Who Is Speaking</h3>
+    <p class="small muted">The service tells voices apart (Speaker A, B …). Name them once; the transcript, its PDF and what is sent with the minutes use the names.</p>
+    <form method="post" class="form">{% csrf_token %}<input type="hidden" name="act" value="speakers">
+      <datalist id="ppl">{% for p in people %}<option value="{{ p.name }}">{% endfor %}</datalist>
+      {% for p in parts %}{% if p.labels %}{% if parts|length > 1 %}<div class="small muted" style="margin-top:8px">Part {{ p.rec.part }}</div>{% endif %}
+        {% for label, name, sample in p.labels %}<label>Speaker {{ label }}<input name="s-{{ p.rec.pk }}-{{ label }}" value="{{ name }}" list="ppl" placeholder="Name"><span class="small muted">“{{ sample }}”</span></label>{% endfor %}{% endif %}{% endfor %}
+      {% if lines %}<div><button class="btn">Save Names</button></div>{% else %}<p class="small muted">Names can be set once the transcript is ready.</p>{% endif %}
+    </form>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

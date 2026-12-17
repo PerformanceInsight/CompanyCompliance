@@ -240,6 +240,15 @@ MICROSOFT_CLIENT_ID = env("MICROSOFT_CLIENT_ID", "")
 MICROSOFT_CLIENT_SECRET = env("MICROSOFT_CLIENT_SECRET", "")
 ZOHO_CLIENT_ID = env("ZOHO_CLIENT_ID", "")
 ZOHO_CLIENT_SECRET = env("ZOHO_CLIENT_SECRET", "")
+# Transcripts (cadence/transcribe.py): Performance Insight's AssemblyAI key (paid plan; in its Data Controls set the
+# 1-hour TTL and training opt-out). EU endpoint; audio is deleted there as soon as the transcript is saved here.
+# Empty key = recordings are kept and wait for transcription. TRANSCRIPT_LANGUAGE e.g. "en" (empty = detect);
+# ASSEMBLYAI_SPEECH_MODELS e.g. "assemblyai-stt-3-7,universal-2" (empty = the AssemblyAI account's default).
+ASSEMBLYAI_API_KEY = env("ASSEMBLYAI_API_KEY", "")
+ASSEMBLYAI_BASE_URL = env("ASSEMBLYAI_BASE_URL", "https://api.eu.assemblyai.com")
+ASSEMBLYAI_SPEECH_MODELS = [x.strip() for x in env("ASSEMBLYAI_SPEECH_MODELS", "").split(",") if x.strip()]
+TRANSCRIPT_LANGUAGE = env("TRANSCRIPT_LANGUAGE", "").strip()
+WORKER_SECONDS = int(env("WORKER_SECONDS", "20"))   # how often the worker looks for recordings to transcribe
 # Invitations to new users: the emailed link to set a password works once, for INVITE_DAYS.
 INVITE_DAYS = int(env("INVITE_DAYS", "7"))
 

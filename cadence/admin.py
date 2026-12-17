@@ -3,7 +3,8 @@ from django.contrib import admin
 
 from core.admin_mixins import AccountAdminMixin
 
-from .models import AgendaItem, Attendee, CalendarConnection, Item, Meeting, MeetingSeries, MeetingType
+from .models import (AgendaItem, Attendee, CalendarConnection, Item, Meeting, MeetingSeries, MeetingType, MinutesVersion,
+                     Recording)
 
 
 @admin.register(MeetingType)
@@ -48,3 +49,30 @@ class ItemAdmin(AccountAdminMixin, admin.ModelAdmin):
 class CalendarConnectionAdmin(AccountAdminMixin, admin.ModelAdmin):
     list_display = ["company", "provider", "account_email", "connected"]
     exclude = ["token"]
+
+
+@admin.register(Recording)
+class RecordingAdmin(AccountAdminMixin, admin.ModelAdmin):
+    """For support: what was recorded and where transcription stands. Audio is handed out on the Transcript page."""
+    list_display = ["meeting", "part", "status", "seconds", "t_status", "keep_until"]
+    list_filter = ["status", "t_status"]
+    readonly_fields = [f.name for f in Recording._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(MinutesVersion)
+class MinutesVersionAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["meeting", "number", "status", "signed_at", "sent_out"]
+    list_filter = ["status"]
+    readonly_fields = [f.name for f in MinutesVersion._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False

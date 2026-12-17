@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import item_views, room, views
+from . import item_views, minutes_views, room, views
 
 urlpatterns = [
     path("", views.meetings, name="landing"),
@@ -24,6 +24,17 @@ urlpatterns = [
     path("<int:pk>/room/", room.room, name="room"),
     path("<int:pk>/room/act/", room.room_act, name="room_act"),
     path("<int:pk>/room/state/", room.room_state, name="room_state"),
+    path("<int:pk>/recorder/", minutes_views.recorder, name="recorder"),
+    path("<int:pk>/recording/", minutes_views.recording_status, name="recording_status"),
+    path("<int:pk>/recording/start/", minutes_views.recording_start, name="recording_start"),
+    path("<int:pk>/recording/<int:rid>/chunk/<int:seq>/", minutes_views.recording_chunk, name="recording_chunk"),
+    path("<int:pk>/recording/<int:rid>/finish/", minutes_views.recording_finish, name="recording_finish"),
+    path("<int:pk>/recording/<int:rid>/file/", minutes_views.recording_file, name="recording_file"),
+    path("<int:pk>/transcript/", minutes_views.transcript, name="transcript"),
+    path("<int:pk>/transcript.<str:fmt>", minutes_views.transcript_download, name="transcript_download"),
+    path("<int:pk>/minutes/", minutes_views.minutes_page, name="minutes"),
+    path("<int:pk>/minutes/<int:number>/act/", minutes_views.minutes_act, name="minutes_act"),
+    path("<int:pk>/minutes/<int:number>/pdf/", minutes_views.minutes_pdf, name="minutes_pdf"),
     path("items/", item_views.items, name="items"),
     path("items/<int:pk>/", item_views.item, name="item"),
 ]
