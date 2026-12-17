@@ -1,0 +1,98 @@
+<style>
+/* Date and time fields look and work the same in every browser: our own calendar or clock button inside the field
+   (Safari shows none of its own), the browser's own picker for dates, our own list of times (Safari has no time
+   picker). Typing in the field still works everywhere. */
+.dt{position:relative;display:flex;align-items:center;max-width:100%}
+.dt>input{flex:1;min-width:0;padding-right:38px!important}
+.dt>input::-webkit-calendar-picker-indicator{display:none}
+.dt-btn{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:30px;height:28px;display:flex;align-items:center;justify-content:center;border:0;border-radius:5px;background:none;color:var(--muted);cursor:pointer;padding:0}
+.dt-btn:hover{background:var(--hover);color:var(--accent)}
+.dt-btn:disabled{cursor:default;opacity:.5}
+.dt-btn svg{width:17px;height:17px}
+.dt-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:60;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);max-height:240px;overflow:auto;min-width:110px;padding:4px}
+.dt-pop button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:5px;padding:6px 10px;font:inherit;color:var(--ink);cursor:pointer;font-variant-numeric:tabular-nums}
+.dt-pop button:hover,.dt-pop button:focus{background:var(--hover);outline:none}
+.dt-pop button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+</style>
+<script>
+(function () {
+  var CAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+  var CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  var open = null;   // the time list that is showing
+
+  function close() { if (open) { open.remove(); open = null; } }
+
+  function changed(input) {
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  /* Minutes between times in the list: data-step-minutes, else the field's step (seconds) when it is 5 minutes or
+     more, else 15. */
+  function stepOf(input) {
+    var m = parseInt(input.getAttribute("data-step-minutes"), 10);
+    if (m > 0) return m;
+    var s = parseInt(input.getAttribute("step"), 10);
+    return s >= 300 ? Math.round(s / 60) : 15;
+  }
+
+  function timeList(input, box) {
+    close();
+    var pop = document.createElement("div"), step = stepOf(input), current = input.value.slice(0, 5), best = null;
+    pop.className = "dt-pop"; pop.setAttribute("role", "listbox");
+    for (var t = 0; t < 24 * 60; t += step) {
+      var v = ("0" + Math.floor(t / 60)).slice(-2) + ":" + ("0" + (t % 60)).slice(-2);
+      if ((input.min && v < input.min.slice(0, 5)) || (input.max && v > input.max.slice(0, 5))) continue;
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = v; b.setAttribute("role", "option");
+      if (v === current) b.className = "on";
+      if (!best || (current && v <= current) || (!current && v <= "09:00")) best = b;
+      b.addEventListener("click", function (e) { input.value = e.currentTarget.textContent; changed(input); close(); input.focus(); });
+      pop.appendChild(b);
+    }
+    box.appendChild(pop); open = pop;
+    if (best) { pop.scrollTop = best.offsetTop - 80; (pop.querySelector(".on") || best).focus({ preventScroll: true }); }
+  }
+
+  function enhance(input) {
+    if (input.dataset.dt || input.closest(".dt")) return;
+    input.dataset.dt = "1";
+    var box = document.createElement("span"), btn = document.createElement("button"), isTime = input.type === "time";
+    box.className = "dt";
+    btn.type = "button"; btn.className = "dt-btn"; btn.tabIndex = -1;
+    btn.innerHTML = isTime ? CLOCK : CAL;
+    btn.title = btn.ariaLabel = isTime ? "Choose a time" : "Choose a date";
+    btn.disabled = input.disabled || input.readOnly;
+    input.parentNode.insertBefore(box, input);
+    box.appendChild(input); box.appendChild(btn);
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (input.disabled || input.readOnly) return;
+      if (isTime) { if (open && box.contains(open)) close(); else timeList(input, box); return; }
+      close();
+      try { input.showPicker(); } catch (err) { input.focus(); }
+    });
+  }
+
+  function scan(root) {
+    (root.querySelectorAll ? root : document)
+      .querySelectorAll('input[type="date"], input[type="time"], input[type="datetime-local"]').forEach(enhance);
+  }
+
+  document.addEventListener("click", function (e) { if (open && !open.contains(e.target)) close(); });
+  document.addEventListener("keydown", function (e) {
+    if (!open) return;
+    if (e.key === "Escape") { var input = open.parentNode.querySelector("input"); close(); input.focus(); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var items = Array.prototype.slice.call(open.querySelectorAll("button")), i = items.indexOf(document.activeElement);
+      var next = items[Math.max(0, Math.min(items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+      if (next) { next.focus(); e.preventDefault(); }
+    }
+  });
+  scan(document);
+  /* Parts of a page swapped in later (meeting room panels) get the same treatment. */
+  new MutationObserver(function (list) {
+    list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches && n.matches("input")) enhance(n); else scan(n); } }); });
+  }).observe(document.body, { childList: true, subtree: true });
+})();
+</script>
