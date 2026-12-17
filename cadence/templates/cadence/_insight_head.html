@@ -1,0 +1,7 @@
+<h1>Insights</h1>
+<p class="sub">{% if level %}{{ level }}{% if level.level == 'company' %} and its business units{% endif %}{% else %}Every company{% endif %}. Choose another level in the top bar.</p>
+<div class="tabs"><a href="{% url 'cadence:insights' %}?type={{ mtype.pk|default:'' }}&period={{ period_key }}" class="{% if tab == 'insights' %}on{% endif %}">Meeting Metrics</a>{% if is_manager %}<a href="{% url 'cadence:attendance' %}?type={{ mtype.pk|default:'' }}&period={{ period_key }}" class="{% if tab == 'attendance' %}on{% endif %}">Attendance and Punctuality</a>{% endif %}</div>
+<form class="filters" method="get">
+  <label>Meeting type<select name="type" onchange="this.form.submit()"><option value="">All types</option>{% for t in types %}<option value="{{ t.pk }}"{% if mtype and t.pk == mtype.pk %} selected{% endif %}>{{ t.name }}{% if not level %} ({{ t.company }}){% endif %}</option>{% endfor %}</select></label>
+  <label>Period<select name="period" onchange="this.form.submit()">{% for k, l in periods %}<option value="{{ k }}"{% if k == period_key %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <noscript><button class="btn sm ghost">Show</button></noscript></form>

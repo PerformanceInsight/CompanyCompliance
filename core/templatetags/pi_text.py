@@ -40,3 +40,15 @@ def proper(text):
 @register.filter
 def get_item(d, key):
     return d.get(key) if hasattr(d, "get") else None
+
+
+@register.filter
+def rand(value):
+    """Rand amount, whole rands with a space between thousands: R 48 300."""
+    if value is None or value == "":
+        return "–"
+    try:
+        n = round(float(value))
+    except (TypeError, ValueError):
+        return value
+    return "R " + f"{n:,}".replace(",", " ")

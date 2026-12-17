@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}{% block title %}Attendance and Punctuality{% endblock %}
+{% block content %}
+{% include "cadence/_insight_head.html" %}
+{% with top=d.rows.0 %}{% if top and top.missed %}<p>{{ top.person }} is late or absent most often: {{ top.missed }} of {{ top.invited }} meeting{{ top.invited|pluralize }}.</p>{% endif %}{% endwith %}
+<div class="tbl"><table class="stack"><thead><tr><th>Person</th><th>Invited</th><th>Present</th><th>Late</th><th>Avg Late</th><th>Apology</th><th>Absent</th></tr></thead><tbody>
+{% for r in d.rows %}<tr class="{% if r.flag %}over{% endif %}"><td><b>{{ r.person }}</b>{% if r.person.kind == 'external' %} <span class="small muted">external</span>{% endif %}</td><td class="num">{{ r.invited }}</td><td class="num">{{ r.present }}</td><td class="num">{{ r.late }}</td><td>{% if r.avg_late %}{{ r.avg_late }} min{% else %}–{% endif %}</td><td class="num">{{ r.apology }}</td><td class="num">{{ r.absent }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No roll calls in this period.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">From roll call in {{ d.meetings }} meeting{{ d.meetings|pluralize }} ({{ d.period.label|lower }}): late arrivals in 5-minute steps, apologies and absences. Present includes late. Highlighted: late or absent in half or more of their meetings.</p>
+{% endblock %}

@@ -86,12 +86,21 @@ def home(request):
 
         extra = {"waiting": cadence_home.waiting_on(request.user, person), "my_items": cadence_home.my_items(person),
                  "my_meetings": cadence_home.my_meetings(request.user), "today": timezone.localdate()}
+        mlevel = cadence_home.manager_level(request.user, request.org_node)
+        if mlevel is not None:
+            g = request.GET
+            extra["manager"] = cadence_home.manager_view(
+                request.user, mlevel, show=g.get("m_show", "overdue"), kind=g.get("m_kind", ""),
+                person_pk=g.get("m_person", ""), rates=request.user.has_perm("org.view_rates"))
+            extra["manager_open"] = any(k.startswith("m_") for k in g)
     if "compliance" in keys:
         from compliance import services as compliance
 
         level = request.org_node or OrgNode.companies().first()
         extra["compliance"] = compliance.rollup(level) if level else None
         extra["my_requirements"] = compliance.mine_needing_attention(person)
+        if extra.get("manager"):
+            extra["manager"]["compliance"] = compliance.rollup(extra["manager"]["node"])
     return render(request, "core/home.html", {**extra,
         "person": person, "modules": modules.for_user(request),
         "companies": OrgNode.companies().count(),

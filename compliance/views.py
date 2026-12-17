@@ -55,6 +55,7 @@ def can_work(user, req):
 
 # ---------------------------------------------------------------- the compliance page
 
+PERIODS = [("12", "Last 12 months"), ("year", "This year")]
 SHOW = [("all", "All requirements"), ("attention", "Overdue, due soon or no evidence"),
         ("non_compliant", "Non-compliant"), ("mine", "Mine")]
 
@@ -82,17 +83,21 @@ def landing(request):
     listed = sorted(listed, key=lambda r: (order[r.status], r.period.due_date if r.period and r.period.due_date
                                            else date.max, r.name.lower()))
     tab = request.GET.get("tab", "req")
+    period = request.GET.get("period", "12")
+    if period not in dict(PERIODS):
+        period = "12"
     company = level.company if level else None
     ctx = {"level": level, "summary": summary, "rows": listed, "show": show, "shows": SHOW, "type": ctype,
            "types": sorted({r.compliance_type.name for r in rows}), "tab": tab,
            "by_level": services.by_level(level, rows),
            "due30": len(services.upcoming(rows, 30, day)), "due60": len(services.upcoming(rows, 60, day)),
            "days_compliant": services.days_compliant(level, day) if level else None,
-           "incidents": list(services.incidents(level, day - timedelta(days=365))) if level else [],
-           "today": day, "company": company,
+           "today": day, "company": company, "period": period, "periods": PERIODS,
            "can_add": request.user.has_perm("compliance.add_requirement") and company is not None}
-    ctx["incident_count"] = len(ctx["incidents"])
-    ctx["days_non_compliant"] = sum(i.days(day) for i in ctx["incidents"])
+    if level:
+        since = date(day.year, 1, 1) if period == "year" else pack.add_months(day.replace(day=1), -11)
+        ctx["dash"] = services.dashboard(level, since, day)
+        ctx["incidents"] = ctx["dash"]["incidents"]
     return render(request, "compliance/landing.html", ctx)
 
 

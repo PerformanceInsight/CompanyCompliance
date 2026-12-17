@@ -1,4 +1,4 @@
-{% extends "core/base.html" %}{% block title %}Home{% endblock %}
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Home{% endblock %}
 {% block content %}
 <h1>Good day{% if person %}, {{ person.first_name }}{% endif %}</h1>
 <p class="sub">{{ account.name }}{% if current_node %} · {{ current_node }}{% endif %}</p>
@@ -15,6 +15,29 @@
 </div>
 {% if my_requirements %}<div class="card" style="margin-top:14px"><h3>My Compliance Requirements</h3>
   {% for r in my_requirements %}<div class="li{% if r.non_compliant %} over{% endif %}"><div class="main"><div class="t">{{ r.name }}</div><div class="m">{{ r.node }} · {% if r.status == 'missing' %}no evidence yet{% elif r.overdue_days %}{{ r.overdue_days }} day{{ r.overdue_days|pluralize }} overdue{% else %}due {{ r.period.due_date|date:"j M Y" }}{% endif %}</div></div><span class="pill {{ r.pill }}">{{ r.status_label }}</span><a class="btn sm ghost" href="{% url 'compliance:requirement' r.pk %}">Open</a></div>{% endfor %}</div>{% endif %}
+{% if manager %}{% with st=manager.stats %}
+<details class="card mgr" style="margin-top:14px" id="manager"{% if manager_open %} open{% endif %}>
+  <summary>Manager View: {{ manager.node }}{% if manager.node.level == 'company' %} and Below{% endif %}</summary>
+  <div class="grid g6" style="margin-top:12px">
+    <a class="card stat" href="?m_show=open&m_kind=action#manager"><div class="k">Open Actions</div><div class="v">{{ st.open_actions }}</div></a>
+    <a class="card stat {% if st.overdue_actions %}bad{% endif %}" href="?m_show=overdue&m_kind=action#manager"><div class="k">Overdue Actions</div><div class="v">{{ st.overdue_actions }}</div>{% if st.overdue_items != st.overdue_actions %}<div class="s">{{ st.overdue_items }} overdue with risks and issues</div>{% endif %}</a>
+    <a class="card stat" href="?m_show=open&m_kind=risk#manager"><div class="k">Open Risks</div><div class="v">{{ st.open_risks }}</div>{% if st.risk_bands %}<div class="s">{{ st.risk_bands }}</div>{% endif %}</a>
+    <div class="card stat"><div class="k">Decisions This Month</div><div class="v">{{ st.decisions_month }}</div></div>
+    {% if manager.compliance %}{% with c=manager.compliance %}<a class="card stat {% if c.non_compliant %}bad{% elif c.total %}ok{% endif %}" href="{% url 'compliance:landing' %}"><div class="k">Compliance</div><div class="v">{% if not c.total %}–{% elif c.non_compliant %}{{ c.non_compliant }} of {{ c.total }}{% else %}Compliant{% endif %}</div><div class="s">{% if not c.total %}no requirements{% elif c.non_compliant %}non-compliant{% else %}{{ c.total }} of {{ c.total }}{% endif %}</div></a>{% endwith %}{% endif %}
+    {% if st.cost_month is not None %}<a class="card stat" href="{% url 'cadence:insights' %}"><div class="k">Meeting Cost ({{ st.month|date:"M" }})</div><div class="v">{{ st.cost_month|rand }}</div><div class="s">{{ st.cost_last|rand }} last month · admins only</div></a>
+    {% else %}<a class="card stat" href="{% url 'cadence:insights' %}"><div class="k">Man-Hours ({{ st.month|date:"M" }})</div><div class="v">{{ st.hours_month }}</div><div class="s">{{ st.hours_last }} last month</div></a>{% endif %}
+  </div>
+  <form class="filters" method="get" action="#manager" style="margin-top:12px">
+    <label>Show<select name="m_show" onchange="this.form.submit()">{% for k, l in manager.shows %}<option value="{{ k }}"{% if k == manager.show %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Kind<select name="m_kind" onchange="this.form.submit()"><option value="">All kinds</option>{% for k, l in manager.kinds %}<option value="{{ k }}"{% if k == manager.kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Responsible<select name="m_person" onchange="this.form.submit()"><option value="">Everyone</option>{% for p in manager.people %}<option value="{{ p.pk }}"{% if manager.person == p.pk|stringformat:"s" %} selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+    <noscript><button class="btn sm ghost">Show</button></noscript></form>
+  {% if manager.levels|length > 1 %}<form method="post" action="{% url 'set_level' %}" class="row small" style="margin:-4px 0 10px">{% csrf_token %}<input type="hidden" name="next" value="/#manager"><span class="muted">Level</span><select name="node" onchange="this.form.submit()">{% for n in manager.levels %}<option value="{{ n.pk }}"{% if n.pk == manager.node.pk %} selected{% endif %}>{% if n.depth %}– {% endif %}{{ n.name }}</option>{% endfor %}</select><noscript><button class="btn sm ghost">Go</button></noscript></form>{% endif %}
+  <div class="tbl"><table class="stack"><thead><tr><th>Item</th><th>Responsible</th><th>Due</th><th>Rating</th><th>Status</th></tr></thead><tbody>
+  {% for i in manager.items %}<tr class="{% if i.due_date and i.due_date < today %}over{% endif %}"><td><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> <a href="{% url 'cadence:item' i.pk %}"><b>{{ i.title }}</b></a><div class="small muted">{{ i.code }} · {{ i.home_meeting }}</div></td><td>{{ i.responsible|default:"–" }}</td><td>{{ i.due_date|date:"j M Y"|default:"–" }}</td><td>{% include "cadence/_rating.html" with r=i.rating %}</td><td>{% if i.due_date and i.due_date < today %}<span class="pill expired">Overdue</span>{% else %}{{ i.get_status_display }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="muted">Nothing matches.</td></tr>{% endfor %}</tbody></table></div>
+  {% if manager.count > 50 %}<p class="small muted">Showing 50 of {{ manager.count }}. <a href="{% url 'cadence:items' %}?show=open">Open Actions and Risks</a> for all.</p>{% endif %}
+</details>{% endwith %}{% endif %}
 {% if my_meetings %}<div class="card" style="margin-top:14px"><h3>My Next Meetings</h3>
   {% for m in my_meetings %}<div class="li"><div class="main"><div class="t"><a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div><div class="m">{{ m.start|date:"D j M Y H:i" }} · {{ m.get_status_display }}</div></div>{% if m.live %}<a class="btn sm" href="{% url 'cadence:room' m.pk %}">Meeting Room</a>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if modules %}

@@ -159,7 +159,26 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   stamped "Page n of N"); filing pack = separate PDFs / original files in a zip. File sections: signed resolutions
   and minutes in the period, latest evidence document per requirement; non-PDF/picture files are named in
   `Pack.notes`. Run Again = the form prefilled from a pack (`?again=`).
-- Not built yet: mandates register; Zoho Sign; the trends dashboard is phase 6.
+- Not built yet: mandates register; Zoho Sign.
+
+## Dashboards (`cadence/insights.py`, `insight_views.py`, `cadence/home.py`, `compliance/services.dashboard`)
+
+- Nothing is stored for them: figures come from what meetings, items, snapshots and incidents already hold.
+- Insights (`/meetings/insights/`, `cadence:insights`): meetings the user may see (`access.visible_meetings`) at the
+  top-bar level and below, filter meeting type and period (6, 12 months, this year), compared with the period before.
+  Held = closed (adjourned counted apart); man-hours and cost as stored by `services.close`; cost only with
+  `org.view_rates` (else man-hours are charted). Days open = actions/risks/issues closed in the period, recorded →
+  closed. By meeting type (overrun = actual − slot) and Biggest Levers (overruns, non-key attendees with no items in 3+
+  of a type's last 5 meetings, coming meetings over `notify_over`).
+- Attendance and Punctuality (`cadence:attendance`): from roll call; managers only (`access.is_manager`: manager or
+  company admin role anywhere, `view_all_meetings`, superuser).
+- Home manager view: for `is_manager` users; level = the top-bar level if they manage it, else their highest managed
+  level (`managed_nodes`); figures, compliance "x of y", meeting cost (rates) or man-hours this month vs last, and
+  open items filtered by Show (overdue/open/extreme and high risks), kind and responsible (`m_*` query params).
+- Compliance page: `services.dashboard(node, since)`: compliant runs (history start or incident end → next incident
+  start), days non-compliant per month (incident start up to, not including, its end; ongoing up to today), incidents
+  with item counts, average days to resolve; Period filter 12 months / this year.
+
 
 ## UI rules
 
