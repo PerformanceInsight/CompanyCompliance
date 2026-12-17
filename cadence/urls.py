@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import item_views, minutes_views, room, views
+from . import item_views, minutes_views, resolution_views, room, views
 
 urlpatterns = [
     path("", views.meetings, name="landing"),
@@ -34,6 +34,11 @@ urlpatterns = [
     path("<int:pk>/minutes/", minutes_views.minutes_page, name="minutes"),
     path("<int:pk>/minutes/<int:number>/act/", minutes_views.minutes_act, name="minutes_act"),
     path("<int:pk>/minutes/<int:number>/pdf/", minutes_views.minutes_pdf, name="minutes_pdf"),
+    path("resolutions/", resolution_views.register, name="resolutions"),
+    path("resolutions/new/", resolution_views.resolution_new, name="resolution_new"),
+    path("resolutions/<int:pk>/", resolution_views.resolution, name="resolution"),
+    path("resolutions/<int:pk>/act/", resolution_views.resolution_act, name="resolution_act"),
+    path("resolutions/<int:pk>/pdf/", resolution_views.resolution_pdf, name="resolution_pdf"),
     path("items/", item_views.items, name="items"),
     path("items/<int:pk>/", item_views.item, name="item"),
 ]

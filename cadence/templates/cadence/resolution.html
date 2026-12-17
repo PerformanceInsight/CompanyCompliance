@@ -1,0 +1,85 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Resolution{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:resolutions' %}">Resolutions</a>{% if r.meeting %} › <a href="{% url 'cadence:meeting' r.meeting.pk %}">{{ r.meeting }}</a>{% endif %}</div>
+<div class="between"><div><h1>{% if r.number %}{{ r.number }}: {% endif %}{{ r.title }}</h1>
+  <p class="sub">{{ r.company }} · {% if r.body == 'shareholders' %}Shareholders{% elif r.body == 'board' %}Board{% else %}{{ r.meeting_type }}{% endif %} · {{ r.get_kind_display|lower }} resolution · {% if r.route == 'written' %}written (round robin){% else %}at a meeting{% endif %} <span class="pill {{ pill }}">{{ r.get_status_display }}</span></p></div>
+  <div class="row">{% if r.meeting and r.meeting.status == 'in_progress' %}<a class="btn ghost" href="{% url 'cadence:room' r.meeting.pk %}{% if r.decision and r.decision.agenda_item_id %}?at=item:{{ r.decision.agenda_item_id }}{% endif %}">Back to the Room</a>{% endif %}
+  <a class="btn ghost" href="{% url 'cadence:resolution_pdf' r.pk %}" target="_blank">{% if r.pdf %}Signed PDF{% else %}View as PDF{% endif %}</a></div></div>
+{% if r.status != 'withdrawn' %}<div class="steps">{% for label, done, now in steps %}<span class="{% if done %}done{% elif now %}now{% endif %}">{% if done %}✓ {% endif %}{{ label }}</span>{% endfor %}</div>{% endif %}
+
+<div class="grid g2r">
+<div>
+  <div class="card"><h3 style="margin-top:0">Resolution</h3>
+  {% if editable %}<form method="post" action="{% url 'cadence:resolution_act' r.pk %}" class="form">{% csrf_token %}<input type="hidden" name="act" value="edit">
+    <label>Title<input name="title" value="{{ r.title }}" required maxlength="300"></label>
+    <label>Type<select name="kind">{% for k, l in r.KINDS %}<option value="{{ k }}"{% if r.kind == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label>Wording<textarea name="wording" rows="6" required>{{ r.wording }}</textarea></label>
+    <div><button class="btn sm">Save{% if r.status == 'passed' or r.status == 'failed' %} (Amended: Vote Again){% endif %}</button></div></form>
+  {% else %}<div class="sigbox">{{ r.wording }}</div>{% endif %}
+  <div class="kv" style="margin-top:12px">
+    <div><b>Threshold</b>{{ threshold }}</div>
+    {% if r.created_by %}<div><b>Drafted by</b>{{ r.created_by }}, {{ r.created|date:"j M Y" }}</div>{% endif %}
+    {% if r.decision %}<div><b>Decision</b><a href="{% url 'cadence:item' r.decision.pk %}">{{ r.decision.code }}</a> · {{ r.decision.get_status_display }}</div>{% endif %}
+    {% if r.deadline %}<div><b>Deadline</b>{{ r.deadline|date:"j M Y, H:i" }}{% if r.circulation > 1 %} (circulation {{ r.circulation }}){% endif %}</div>{% endif %}
+    <div><b>Signature</b>In-app{% if signature_rule != 'electronic' and signature_rule != 'in_app' %} (the company's rule asks for more; that comes with Zoho Sign){% endif %}</div>
+    {% if r.signed_at %}<div><b>{% if r.route == 'written' %}Issued{% else %}Signed{% endif %}</b>{{ r.signed_at|date:"j M Y, H:i" }}{% if r.signed_by %} by {{ r.signed_by }}{% endif %}</div>{% endif %}
+  </div>
+  {% if r.status == 'signed' %}<div class="msg success" style="margin-top:12px">Recorded in the resolution register as <b>{{ r.number }}</b>.{% if r.route == 'written' %} It is noted in the minutes of the next {% if r.body == 'shareholders' %}shareholders{% else %}board{% endif %} meeting.{% endif %}{% if r.decision %} The decision is completed.{% endif %}</div>{% endif %}
+  {% if r.status == 'lapsed' %}<div class="msg warning" style="margin-top:12px">It did not reach the threshold by the deadline. Check the signatories and circulate it again, or table it at a meeting.</div>{% endif %}
+  {% if r.status == 'failed' %}<div class="msg error" style="margin-top:12px">Failed: not enough votes for.</div>{% endif %}
+  {% if versions %}<details class="small" style="margin-top:10px"><summary class="muted">Earlier wording ({{ versions|length }})</summary>{% for w in versions %}<p class="muted">{{ w.text|linebreaksbr }}<br><i>until {{ w.until|slice:":16"|cut:"T"|default:"" }}{% if w.by %}, changed by {{ w.by }}{% endif %}</i></p>{% endfor %}</details>{% endif %}
+  </div>
+
+  {% if can_vote %}
+  <div class="card" id="vote" style="margin-top:14px"><h3 style="margin-top:0">Vote in the Meeting</h3>
+    <p class="small muted">Voters: key attendees in the room. {{ threshold }}</p>
+    <form method="post" action="{% url 'cadence:resolution_act' r.pk %}">{% csrf_token %}<input type="hidden" name="act" value="votes">
+    {% for p, v in voters %}<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><b style="min-width:180px">{{ p }}</b>
+      <span class="row" style="gap:12px">{% for k, l in vote_choices %}<label class="small" style="display:flex;gap:4px;align-items:center;font-weight:400"><input type="radio" name="v-{{ p.pk }}" value="{{ k }}"{% if v.vote == k %} checked{% endif %}> {{ l }}</label>{% endfor %}
+      {% if weighted %}<input name="w-{{ p.pk }}" value="{{ v.weight|default:'1' }}" style="width:90px" aria-label="Voting rights of {{ p }}" title="Voting rights">{% endif %}</span></div>
+    {% empty %}<p class="muted">Nobody in the room can vote yet: finish the roll call.</p>{% endfor %}
+    {% if voters %}<div class="row" style="margin-top:10px"><button class="btn">Record the Votes</button><button class="btn ghost" type="button" onclick="this.form.querySelectorAll('input[type=radio][value=for]').forEach(function(x){x.checked=true})">All For</button></div>{% endif %}
+    </form></div>
+  {% endif %}
+</div>
+
+<div>
+  {% if people %}
+  <div class="card"><h3 style="margin-top:0">Signatories</h3>
+    <p class="small muted">Directors for a board resolution; shareholders{% if weighted %} with their voting rights{% endif %} for a shareholders resolution. {{ threshold }}</p>
+    <form method="post" action="{% url 'cadence:resolution_act' r.pk %}" class="form">{% csrf_token %}<input type="hidden" name="act" value="signatories">
+      {% for p, v in people %}<label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="people" value="{{ p.pk }}"{% if v %} checked{% endif %}> <span style="flex:1">{{ p }}</span>{% if weighted %}<input name="w-{{ p.pk }}" value="{{ v.weight|default:'' }}" placeholder="votes" style="width:90px">{% endif %}</label>{% endfor %}
+      <div><button class="btn sm ghost">Save Signatories</button></div></form>
+    {% if next_up %}<form method="post" action="{% url 'cadence:resolution_act' r.pk %}" class="form" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">{% csrf_token %}<input type="hidden" name="act" value="circulate">
+      <label>Sign by (17:00)<input type="date" name="deadline" value="{{ default_deadline|date:'Y-m-d' }}" required></label>
+      <div><button class="btn" onclick="return confirm('Circulate to {{ next_up|length }} signator{{ next_up|length|pluralize:"y,ies" }} now? Each is emailed a link to sign.')">{% if r.status == 'lapsed' %}Circulate Again{% else %}Circulate for Signature{% endif %}</button></div></form>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if votes %}
+  <div class="card"{% if people %} style="margin-top:14px"{% endif %}><h3 style="margin-top:0">{% if r.route == 'written' %}Signatures{% else %}Votes{% endif %}</h3>
+    {% if tally %}<p style="margin:0 0 6px"><b>{{ tally.for }} for</b>, {{ tally.against }} against{% if tally.abstain %}, {{ tally.abstain }} abstained{% endif %}{% if r.route == 'written' %} of {{ tally.total }}{% if tally.waiting %} ({{ tally.waiting }} still to sign){% endif %}{% endif %} · {{ tally.needed }} needed</p>
+      <div class="prog"><i style="width:{% widthratio tally.for tally.base|default:1 100 %}%"></i></div>{% endif %}
+    {% for v in votes %}<div class="li"><div class="main"><div>{{ v.person }}{% if mine and v.pk == mine.pk %} (you){% endif %}{% if weighted %} <span class="small muted">· {{ v.weight|floatformat:"-2" }} votes</span>{% endif %}</div>
+      <div class="m">{% if v.vote %}{% if r.route == 'written' %}{% if v.vote == 'for' %}Agreed{% else %}Disagreed{% endif %} · signed {{ v.signed_at|date:"j M H:i" }}{% else %}{{ v.get_vote_display }}{% endif %}{% else %}{% if r.route == 'written' %}Waiting{% else %}No vote{% endif %}{% endif %}</div></div>
+      {% if v.vote %}<span class="pill {% if v.vote == 'for' %}valid{% elif v.vote == 'against' %}expired{% else %}missing{% endif %}">{% if r.route == 'written' %}{% if v.vote == 'for' %}Signed{% else %}Against{% endif %}{% else %}{{ v.get_vote_display }}{% endif %}</span>{% endif %}</div>{% endfor %}
+
+    {% if mine and not mine.vote and r.open_for_signing %}
+    <form method="post" action="{% url 'cadence:resolution_act' r.pk %}" style="margin-top:12px;border-top:1px solid var(--line);padding-top:12px" onsubmit="return confirm('Sign now? Your name, the time and your computer\'s address are recorded.')">{% csrf_token %}<input type="hidden" name="act" value="sign_written">
+      <p class="small" style="margin-top:0">Read the wording, then agree or disagree. Your choice is your signature and can't be changed.</p>
+      <div class="row"><button class="btn" name="vote" value="for">Agree and Sign</button><button class="btn ghost" name="vote" value="against">Disagree and Sign</button></div></form>{% endif %}
+
+    {% if r.route == 'written' and r.status == 'passed' and manage %}<form method="post" action="{% url 'cadence:resolution_act' r.pk %}" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="act" value="issue"><button class="btn" style="width:100%" onclick="return confirm('Issue the signed resolution now? Signing closes; it gets its register number and PDF.')">Issue Signed Resolution</button></form>
+      <p class="small muted">Passed. Others can still sign until it is issued; at the deadline it is issued by itself.</p>{% endif %}
+    {% if r.route == 'meeting' and r.status == 'passed' %}{% if is_chair %}<form method="post" action="{% url 'cadence:resolution_act' r.pk %}" style="margin-top:12px" onsubmit="return confirm('Sign the resolution? Your name, the time and your computer\'s address are recorded.')">{% csrf_token %}<input type="hidden" name="act" value="sign"><button class="btn" style="width:100%">Sign (Chair)</button></form>
+      {% else %}<p class="small muted" style="margin-top:10px">Passed. The chair ({{ r.meeting.chair|default:"not set" }}) signs it.</p>{% endif %}{% endif %}
+  </div>
+  {% elif r.route == 'meeting' and not can_vote and r.status == 'draft' %}
+  <div class="card"><p class="muted" style="margin:0">Voted on in {% if r.meeting %}<a href="{% url 'cadence:meeting' r.meeting.pk %}">{{ r.meeting }}</a>{% else %}the meeting{% endif %} while it is in progress.</p></div>
+  {% endif %}
+
+  {% if manage and r.status != 'signed' and r.status != 'withdrawn' %}<details class="small" style="margin-top:12px"><summary class="muted">Withdraw</summary>
+    <form method="post" action="{% url 'cadence:resolution_act' r.pk %}" style="margin-top:6px">{% csrf_token %}<input type="hidden" name="act" value="withdraw"><button class="btn sm danger" onclick="return confirm('Withdraw this resolution? It stays in the register without a number.')">Withdraw the Resolution</button></form></details>{% endif %}
+</div>
+</div>
+{% endblock %}

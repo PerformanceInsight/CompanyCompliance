@@ -4,7 +4,7 @@ from django.contrib import admin
 from core.admin_mixins import AccountAdminMixin
 
 from .models import (AgendaItem, Attendee, CalendarConnection, Item, Meeting, MeetingSeries, MeetingType, MinutesVersion,
-                     Recording)
+                     Recording, Resolution, ResolutionVote)
 
 
 @admin.register(MeetingType)
@@ -73,6 +73,25 @@ class MinutesVersionAdmin(AccountAdminMixin, admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class ResolutionVoteInline(admin.TabularInline):
+    model = ResolutionVote
+    extra = 0
+    can_delete = False
+    readonly_fields = [f.name for f in ResolutionVote._meta.fields]
+
+
+@admin.register(Resolution)
+class ResolutionAdmin(AccountAdminMixin, admin.ModelAdmin):
+    """Read-only: resolutions change only through their screens (votes, signatures, register numbers)."""
+    list_display = ["number", "title", "company", "kind", "route", "status", "signed_at"]
+    list_filter = ["status", "route", "kind"]
+    readonly_fields = [f.name for f in Resolution._meta.fields]
+    inlines = [ResolutionVoteInline]
 
     def has_delete_permission(self, request, obj=None):
         return False

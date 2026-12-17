@@ -99,6 +99,21 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   later) → sent with the transcript PDF; Reopen = next version, old Superseded. Draft v1 starts at close/adjourn
   (`services.close`). `content` is a snapshot from `minutes.build`; the secretary's text per point is kept on refresh.
 
+## Resolutions (`cadence/resolutions.py`, `resolution_views.py`, register at `/meetings/resolutions/`)
+
+- `Resolution` (company, meeting type = body + thresholds, ordinary/special, route meeting/written, wording with
+  versions, `rules` snapshot) and `ResolutionVote` (per person and circulation, `weight` = 1 or voting rights).
+- Meeting route: a decision with "requires a resolution" gets a draft (`from_decision`, from `services.save_item`;
+  unticking withdraws the draft). Votes are recorded on the resolution page while the meeting is in progress
+  (voters = key attendees in the room, externals never); threshold on votes cast (for + against). Amending after
+  the vote clears it. The chair signs a passed one; the decision completes.
+- Written route: signatories (need a login), circulate with a deadline, each agrees/disagrees once with an in-app
+  signature; threshold against all signatories; Passed at once, Issue (or automatic at the deadline) = Signed;
+  not passed at the deadline = Lapsed, can be circulated again. `resolutions.daily` runs in the worker and daily jobs
+  (reminder 2 days before). Signed written ones are listed in the next same-body meeting's minutes (`noted_since`).
+- Ordinary = more than %, special = at least % (meeting type, else company rule / country pack). Register numbers
+  `RES-<year>-<nnn>` per company, given when signed (`next_number`, company row locked). Nothing is deleted.
+
 ## UI rules
 
 - Look = SCI + the signed-off prototype: CSS variables in `core/templates/core/_css.html` (light/dark, never

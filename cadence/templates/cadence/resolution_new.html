@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}New Written Resolution{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:resolutions' %}">Resolutions</a> › New</div>
+<h1>New Written Resolution</h1>
+<p class="sub">{{ company }} · circulated to the signatories, who agree or disagree and sign in the app by a deadline.</p>
+<form method="post" class="card form" style="max-width:760px">{% csrf_token %}
+  <label>Body<select name="type" required><option value="">Pick…</option>{% for t in types %}<option value="{{ t.pk }}"{% if form.type == t.pk|stringformat:"s" %} selected{% endif %}>{{ t }} ({{ t.get_body_display }})</option>{% endfor %}</select>
+    <span class="small muted">The meeting type gives the thresholds and how votes count. Its invited group become the signatories (you can change them next).</span></label>
+  <label>Type<select name="kind">{% for k, l in kinds %}<option value="{{ k }}"{% if form.kind == k %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+  <label>Title<input name="title" value="{{ form.title }}" required maxlength="300" placeholder="Open a call account for surplus funds"></label>
+  <label>Wording<textarea name="wording" rows="6" placeholder="RESOLVED THAT … (left empty: made from the title)">{{ form.wording }}</textarea></label>
+  <div><button class="btn">Save Draft</button> <a class="btn ghost" href="{% url 'cadence:resolutions' %}">Cancel</a></div>
+</form>
+{% endblock %}
