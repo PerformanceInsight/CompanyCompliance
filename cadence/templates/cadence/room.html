@@ -68,7 +68,7 @@ function openRecorder() {
 }
 (function () {
   var clk = document.getElementById("clk");
-  if (clk) { var s = +clk.dataset.s, t0 = Date.now(); function tick() { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + " elapsed"; } tick(); setInterval(tick, 15000); }
+  if (clk) { var s = +clk.dataset.s, t0 = Date.now(); var tick = function () { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60, se = e % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + ":" + String(se).padStart(2, "0") + " elapsed"; }; tick(); setInterval(tick, 1000); }
   /* Notes save themselves while you type. */
   var dirty = false;
   document.querySelectorAll("textarea[data-notes]").forEach(function (ta) {
