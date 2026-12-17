@@ -270,7 +270,12 @@ class MinutesScreenTests(Media):
     def test_recorder_upload_and_screens(self):
         m = self.started()
         c = self.web()
-        self.assertEqual(c.get(f"/meetings/{m.pk}/recorder/").status_code, 200)
+        # whoever runs a recorded meeting gets the room inside a frame; the recorder lives in the outer page
+        r = c.get(f"/meetings/{m.pk}/room/?at=roll")
+        self.assertContains(r, 'id="room" src="/meetings/%d/room/?at=roll&amp;in=1"' % m.pk)
+        self.assertContains(r, "cadenceRec")
+        self.assertContains(c.get(f"/meetings/{m.pk}/room/?in=1"), 'id="recUi"')
+        self.assertContains(c.get(f"/meetings/{m.pk}/room/", headers={"Sec-Fetch-Dest": "iframe"}), 'id="recUi"')
         r = c.post(f"/meetings/{m.pk}/recording/start/", {"mime": "audio/webm"})
         rid = r.json()["id"]
         for n in range(3):

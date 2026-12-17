@@ -36,6 +36,8 @@ def room(request, pk):
             messages.info(request, "The room isn't open yet.")
             return redirect("cadence:meeting", pk)
         return render(request, "cadence/room_open.html", {"m": m})
+    if run and m.recording_on and m.live and not _in_frame(request):
+        return _shell(request, m)
     order = services.room_order(m)
     key = request.GET.get("at") or m.current or (order[0] if order else "close")
     if key not in order:
@@ -86,6 +88,18 @@ def room(request, pk):
         "t_state": transcribe.state(m) if m.finished else None,
     }
     return render(request, "cadence/room.html", ctx)
+
+
+def _in_frame(request):
+    return request.GET.get("in") == "1" or request.headers.get("Sec-Fetch-Dest") == "iframe"
+
+
+def _shell(request, m):
+    """Whoever runs a recorded meeting gets the room inside a frame: the recorder lives in the outer page, so it keeps
+    recording while the room's forms and links load new pages. No extra window."""
+    q = request.GET.copy()
+    q["in"] = "1"
+    return render(request, "cadence/room_shell.html", {"m": m, "frame_src": f"{request.path}?{q.urlencode()}"})
 
 
 def _suggest_next(m):

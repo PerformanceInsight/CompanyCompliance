@@ -33,9 +33,10 @@ Sign in, then open **Admin**. The set-up checklist there walks you through it:
 
 ## Meetings: recording, transcript and minutes
 
-In the meeting room, whoever runs it clicks **Open the Recorder**: a small window records the room microphone and,
-for Teams or Zoho Meeting in a browser tab, the call's audio (Chrome or Edge: pick the tab, tick "Share tab
-audio"). Keep it open until the meeting closes; it stops by itself. The worker sends the audio to AssemblyAI (EU),
+Recording starts by itself when whoever runs the meeting clicks **Meeting Starts Now** (the browser asks once for
+the microphone). For Teams or Zoho Meeting in a browser tab, Chrome or Edge also ask for the call: pick the tab and
+tick "Share tab audio" (Safari records the room microphone only). The room header shows Recording with Pause and
+Stop; closing the meeting stops and saves it. The app must be opened on its https address. The worker sends the audio to AssemblyAI (EU),
 saves the transcript here and deletes the copy there (set `ASSEMBLYAI_API_KEY` in `.env`). Recordings are deleted
 after the company's retention period (12 months by default, up to 18); the transcript stays.
 

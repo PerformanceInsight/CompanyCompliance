@@ -76,9 +76,13 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 
 ## Recording, transcripts and minutes (`cadence/recording.py`, `transcribe.py`, `minutes.py`, `minutes_views.py`)
 
-- Recording only in the app: the recorder window (`cadence:recorder`, opened from the room with `window.open("")`
-  first so an open recorder is never reloaded) mixes mic + shared call audio, uploads numbered 5 s chunks (kept
-  once; retries ignored). Stop or a new part joins them (`recording.finish`, missing numbers kept); the worker joins
+- Recording only in the app, no extra window: for whoever runs a recorded meeting, `room.room` serves
+  `room_shell.html` (the room in a same-origin iframe, `?in=1` or `Sec-Fetch-Dest: iframe`); the recorder lives in that
+  outer page (`window.cadenceRec`), so the room's page loads never stop it. Meeting Starts Now arms it (the click is
+  the browser's gesture: microphone, plus call audio in Chrome/Edge for online meetings) and it starts once the frame
+  shows the meeting in progress; the room header shows Recording / Pause / Stop (Pause = end of a part, Resume =
+  next part) and Start Recording only when it isn't recording. It mixes mic + shared call audio, uploads numbered
+  5 s chunks (kept once; retries ignored). Stop or a new part joins them (`recording.finish`, missing numbers kept); the worker joins
   parts whose browser went away. Files under `MEDIA_ROOT/<schema>/recordings/`, only through `recording_file` (run
   only). ffmpeg (if installed) remuxes so the file has a duration. `delete_expired` (daily jobs) deletes audio after
   `recording_retention_months`; transcripts stay. Chunk counters are written with `.update()` (no audit per chunk).

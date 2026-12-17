@@ -4,7 +4,7 @@
 <div class="roomhd"><h1 style="margin:0;flex:1;min-width:220px">{% if m.status == 'closed' %}Meeting Summary{% else %}Meeting Room{% endif %}</h1>
   {% if m.roll_call_done %}<span class="pill {% if quorum.ok %}valid{% else %}expired{% endif %}">{% if quorum.ok %}Quorum met{% else %}Quorum not met{% endif %}: {{ quorum.text }}</span>{% elif m.status == 'in_progress' %}<span class="pill missing">Quorum: after roll call</span>{% endif %}
   {% if m.inquorate and not adjourn_rule and m.status == 'in_progress' %}<span class="pill expired">Discussion only: no decisions</span>{% endif %}
-  {% if m.status == 'in_progress' and m.recording_on %}<span class="rec" id="recPill"{% if not rec.recording %} style="display:none"{% endif %}>Recording</span>{% if run %}<button type="button" class="btn sm {% if rec.recording %}ghost{% else %}danger{% endif %}" id="recBtn" onclick="openRecorder()">{% if rec.recording %}Recorder{% else %}Not recording: Open the Recorder{% endif %}</button>{% else %}<span class="pill missing" id="recOff"{% if rec.recording %} style="display:none"{% endif %}>Not recording</span>{% endif %}{% endif %}
+  {% if m.live and m.recording_on %}{% if run %}<span class="row" id="recUi" style="gap:6px"></span>{% elif m.status == 'in_progress' %}<span class="rec" id="recPill"{% if not rec.recording %} style="display:none"{% endif %}>Recording</span><span class="pill missing" id="recOff"{% if rec.recording %} style="display:none"{% endif %}>Not recording</span>{% endif %}{% endif %}
   {% if m.status == 'in_progress' %}<span class="clock" id="clk" data-s="{{ elapsed }}" title="Time since Meeting Starts Now"></span>{% endif %}
   {% if m.online_link and m.live %}<a class="btn sm ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Join {% if m.provider == 'microsoft' %}Teams{% elif m.provider == 'zoho' %}Zoho Meeting{% else %}Online{% endif %}</a>{% endif %}
 </div>
@@ -13,10 +13,10 @@
 {% if m.status == 'room_open' %}
 <div class="card" style="max-width:720px"><h2 style="margin-top:0">The Meeting Room Is Open</h2>
   <p>Opening the room doesn't start the meeting. When everyone is seated and connected, click <b>Meeting Starts Now</b>. Lateness and the meeting's length are measured from that moment.</p>
-  {% if run %}<div class="row"><form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="start"><button class="btn lg">Meeting Starts Now</button></form>
+  {% if run %}<div class="row"><form method="post" action="{% url 'cadence:room_act' m.pk %}"{% if m.recording_on %} onsubmit="armRecording()"{% endif %}>{% csrf_token %}<input type="hidden" name="act" value="start"><button class="btn lg">Meeting Starts Now</button></form>
   {% if m.online_link %}<a class="btn ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Launch the Call</a>{% endif %}
-  {% if m.recording_on %}<button class="btn ghost" type="button" onclick="openRecorder()">Open the Recorder</button>{% endif %}</div>
-  {% if m.recording_on %}<p class="small muted">Set up the recorder now (microphone and the call's audio); recording can start once the meeting starts.</p>{% endif %}
+  </div>
+  {% if m.recording_on %}<p class="small muted">Recording starts with the meeting. The browser asks once for the microphone{% if m.online_link %}; in Chrome or Edge it also asks which tab or window has the call, so tick “Share tab audio” to record the online attendees{% endif %}.</p>{% endif %}
   {% if m.online_link %}<p class="small muted">The call opens in its own window. The agenda and notes stay here.</p>{% endif %}{% else %}<p class="muted">Waiting for the chair to start the meeting.</p>{% endif %}
 </div>
 {% elif m.status == 'adjourned' %}
@@ -58,14 +58,39 @@
 {% if m.live %}
 <script>
 window.recLive = {{ rec.recording|yesno:"true,false" }};
-function openRecorder() {
-  /* Open the window empty first: if it is already open (and recording) it must not be reloaded. */
-  var w = window.open("", "recorder-{{ m.pk }}", "width=460,height=720");
-  if (!w) { alert("Allow pop-up windows for this site, then click again."); return; }
-  var blank = true; try { blank = w.location.href === "about:blank"; } catch (e) {}
-  if (blank) w.location.href = "{% url 'cadence:recorder' m.pk %}";
-  w.focus();
+{% if run and m.recording_on %}
+/* The recorder lives in the outer page (room_shell.html), so it keeps going while this page reloads. */
+function recEngine() { try { var r = window.parent !== window && window.parent.cadenceRec; return r && r.meeting === {{ m.pk }} ? r : null; } catch (e) { return null; } }
+function armRecording() { var r = recEngine(); if (r) r.arm({{ m.online_link|yesno:"true,false" }}); return true; }
+function recAct(what) {
+  var r = recEngine();
+  if (!r) { top.location.href = "{% url 'cadence:room' m.pk %}"; return; }
+  if (what === "stop" && !confirm("Stop recording? Start Recording begins a new part.")) return;
+  r[what]();
 }
+window.recUpdate = function (S) {
+  var ui = document.getElementById("recUi"); if (!ui) return;
+  var ph = S.phase, html = "", status = "{{ m.status }}";
+  window.recLive = ph === "recording";
+  var btn = function (what, label, cls) { return '<button type="button" class="btn sm ' + (cls || "ghost") + '" onclick="recAct(\'' + what + '\')">' + label + "</button>"; };
+  if (ph === "recording") {
+    html = '<span class="rec" title="Part ' + (S.part || 1) + '">Recording</span>' + btn("pause", "Pause") + btn("stop", "Stop");
+    if (window.parent.cadenceRec.canCall && !S.call && {{ m.online_link|yesno:"true,false" }}) html += btn("addCall", "Add Call Audio");
+  } else if (ph === "saving") html = '<span class="pill soon">Saving…</span>';
+  else if (ph === "paused") html = '<span class="pill soon">Recording paused</span>' + btn("resume", "Resume", "");
+  else if (ph === "done") html = '<span class="pill valid">Recording saved</span>';
+  else if (status === "in_progress") html = '<span class="pill missing">Not recording</span>' + btn("start", "Start Recording", "danger");
+  if (S.queue > 2) html += '<span class="small muted">' + S.queue + " pieces waiting to upload</span>";
+  if (S.error) html += '<span class="small neg">' + S.error.replace(/</g, "&lt;") + "</span>";
+  ui.innerHTML = html;
+  document.querySelectorAll("[data-rec-state]").forEach(function (el) { el.textContent = ph === "recording" ? "Recording now." : (ph === "paused" ? "Recording is paused." : "Not recording."); el.className = "small " + (ph === "recording" ? "good" : "neg"); });
+};
+(function () {
+  var r = recEngine();
+  if (r) { r.seen("{{ m.status }}"); window.recUpdate(r.state); }
+  else { var ui = document.getElementById("recUi"); if (ui) ui.innerHTML = '<button type="button" class="btn sm danger" onclick="recAct(\'start\')">Start Recording</button>'; }
+})();
+{% endif %}
 (function () {
   var clk = document.getElementById("clk");
   if (clk) { var s = +clk.dataset.s, t0 = Date.now(); var tick = function () { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60, se = e % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + ":" + String(se).padStart(2, "0") + " elapsed"; }; tick(); setInterval(tick, 1000); }
@@ -84,15 +109,13 @@ function openRecorder() {
       }, 1200);
     });
   });
-  /* Is audio arriving? (the recorder window uploads every 5 seconds) */
-  {% if m.status == 'in_progress' and m.recording_on %}setInterval(function () {
+  /* People following along: is audio arriving? (uploads come every 5 seconds) */
+  {% if m.status == 'in_progress' and m.recording_on and not run %}setInterval(function () {
     fetch("{% url 'cadence:recording_status' m.pk %}", {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
       window.recLive = j.recording;
-      var pill = document.getElementById("recPill"), btn = document.getElementById("recBtn"), off = document.getElementById("recOff");
+      var pill = document.getElementById("recPill"), off = document.getElementById("recOff");
       if (pill) pill.style.display = j.recording ? "" : "none";
       if (off) off.style.display = j.recording ? "none" : "";
-      if (btn) { btn.className = "btn sm " + (j.recording ? "ghost" : "danger"); btn.textContent = j.recording ? "Recorder" : "Not recording: Open the Recorder"; }
-      document.querySelectorAll("[data-rec-state]").forEach(function (el) { el.textContent = j.recording ? "Recording now." : "Not recording yet."; el.className = "small " + (j.recording ? "good" : "neg"); });
     }).catch(function () {});
   }, 10000);{% endif %}
   /* Follow the room: reload when it changes, unless you are typing. */

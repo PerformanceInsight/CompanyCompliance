@@ -24,7 +24,6 @@ urlpatterns = [
     path("<int:pk>/room/", room.room, name="room"),
     path("<int:pk>/room/act/", room.room_act, name="room_act"),
     path("<int:pk>/room/state/", room.room_state, name="room_state"),
-    path("<int:pk>/recorder/", minutes_views.recorder, name="recorder"),
     path("<int:pk>/recording/", minutes_views.recording_status, name="recording_status"),
     path("<int:pk>/recording/start/", minutes_views.recording_start, name="recording_start"),
     path("<int:pk>/recording/<int:rid>/chunk/<int:seq>/", minutes_views.recording_chunk, name="recording_chunk"),
