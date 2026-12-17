@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}{% block title %}{{ person.name }}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{% url 'people' %}">People and Groups</a></p>
+<h1>{{ person.name }}</h1>
+<p class="sub">{{ person.get_kind_display }}{% if person.user %} · signs in as {{ person.user.username }}{% endif %}{% if person.invited %} · invited {{ person.invited|date:"j M Y" }}{% endif %}</p>
+<div class="grid g2r">
+<div class="card">
+  <form method="post">{% csrf_token %}{% include "org/_fields.html" %}
+    <div class="row" style="margin-top:14px"><button class="btn">Save</button><a class="btn ghost" href="{% url 'people' %}">Cancel</a></div></form>
+</div>
+<div class="grid" style="align-content:start">
+  {% if person.kind == 'user' %}
+  <div class="card"><h3>Roles at Levels</h3>
+    <p class="small muted">A role covers its level and everything below it.</p>
+    {% for r in roles %}<div class="li"><div class="main">{{ r.get_role_display }}<div class="m">{{ r.node }}</div></div>
+      <form method="post" action="{% url 'role_remove' person.pk r.pk %}">{% csrf_token %}<button class="btn sm danger">Remove</button></form></div>{% empty %}<p class="small muted">None.</p>{% endfor %}
+    <form method="post" action="{% url 'role_add' person.pk %}" class="row" style="margin-top:8px">{% csrf_token %}{{ role_form.role }}{{ role_form.node }}<button class="btn sm ghost">+ Add</button></form>
+  </div>
+  {% if can_reinvite %}<div class="card"><h3>Invitation</h3><p class="small muted">Not signed in yet. The link works for a week.</p>
+    <form method="post" action="{% url 'person_reinvite' person.pk %}">{% csrf_token %}<button class="btn sm ghost">Send the Invitation Again</button></form></div>{% endif %}
+  {% if person.user and person.user.has_two_factor %}<div class="card"><h3>Two-Factor Sign-In</h3>
+    {% if can_edit_login %}<p class="small">On. If {{ person.first_name }} lost the phone and the backup codes, reset it: they sign in with their password and set it up again.</p>
+    <form method="post" action="{% url 'account_user_reset_2fa' person.user.pk %}">{% csrf_token %}<button class="btn sm danger" onclick="return confirm('Reset two-factor sign-in for this login?')">Reset Two-Factor</button></form>
+    {% else %}<p class="small muted">On. This login is also used elsewhere: a system administrator can reset it in Setup › Users.</p>{% endif %}</div>{% endif %}
+  {% endif %}
+</div>
+</div>
+{% endblock %}

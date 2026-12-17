@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% load static %}{% block title %}Sign In{% endblock %}
+{% block content %}
+<div class="card" style="max-width:380px;margin:60px auto">
+  <img src="{% static 'core/img/logo.svg' %}" width="56" height="56" alt="" style="display:block;margin:4px 0 10px">
+  <h1>Sign In</h1>
+  <p class="sub">{{ APP_NAME }}</p>
+  {% if locked %}<div class="msg error">Too many wrong passwords ({{ lockout_attempts }} in a row): this login is locked for
+    {{ lockout_minutes }} minutes. Try again later, or ask your system administrator to unlock it.</div>
+  {% elif form.errors %}<div class="msg error">Username or password is wrong.
+    After {{ LOCKOUT_ATTEMPTS }} wrong tries in a row the login is locked for a while.</div>{% endif %}
+  <form method="post">{% csrf_token %}
+    <p><label>Username<br><input name="username" autofocus style="width:100%"></label></p>
+    <p><label>Password<br><input type="password" name="password" style="width:100%"></label></p>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn">Sign In</button> <a href="{% url 'password_reset' %}" style="margin-left:10px;font-size:13px">Forgot your password?</a>
+  </form>
+  <p class="sub" style="margin:14px 0 0;font-size:13px">Can't sign in? Ask your account administrator, or email <a href="mailto:{{ SUPPORT_EMAIL }}">{{ SUPPORT_EMAIL }}</a>.</p>
+</div>
+{% endblock %}

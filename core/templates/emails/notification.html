@@ -1,0 +1,6 @@
+{% extends "emails/base.html" %}
+{% block content %}
+{% for p in paragraphs %}<p style="margin:12px 0 0 0;font-size:15px;line-height:22px">{{ p }}</p>{% endfor %}
+<p style="margin:0 0 18px 0"></p>
+{% endblock %}
+{% block footer %}{% if account %}This is about {{ account }}. {% endif %}The button opens the exact item after you sign in; it shows only what you may see.<br><br>If the button does not work, copy this link into your browser:<br><a href="{{ button_url }}" style="color:{{ c.accent }};word-break:break-all">{{ button_url }}</a><br><br>{% endblock %}

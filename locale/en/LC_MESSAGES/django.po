@@ -1,0 +1,34 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+
+msgid "Recent actions"
+msgstr "Recent Actions"
+
+msgid "My actions"
+msgstr "My Actions"
+
+msgid "Site administration"
+msgstr "Site Administration"
+
+msgid "Change password"
+msgstr "Change Password"
+
+msgid "Password change"
+msgstr "Password Change"
+
+msgid "Password change successful"
+msgstr "Password Change Successful"
+
+msgid "Log in"
+msgstr "Log In"
+
+msgid "Logged out"
+msgstr "Logged Out"
+
+msgid "Change history: %s"
+msgstr "Change History: %s"
+
+msgid "Delete multiple objects"
+msgstr "Delete Multiple Objects"

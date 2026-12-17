@@ -1,0 +1,56 @@
+# Cadence & Compliance Insight
+
+One web app, two modules, each with its own licence:
+
+- **Cadence Insight**: meetings (agendas, roll call, decisions, actions, risks, minutes, resolutions).
+- **Company Compliance Insight**: statutory compliance (requirements, registers, filing packs, alerts).
+
+Both share one core: accounts, companies and business units, people, groups and roles, rules, the impact matrix,
+documents, notifications and the audit history. Part of the Performance Insight family, built on the same
+foundations as Safety Compliance Insight.
+
+## Start it on a Mac
+
+    ./scripts/setup_mac.sh      # once: PostgreSQL, Python, database, your administrator login, first account
+    ./scripts/start.sh          # every time: opens on http://localhost:8003
+
+Settings live in `.env` (copied from `.env.example`). Leave `EMAIL_HOST` empty and emails (invitations,
+password resets) are printed in the Terminal instead of sent.
+
+## First steps in an account
+
+Sign in, then open **Admin**. The set-up checklist there walks you through it:
+
+1. **Organisation**: check the company's details (registration number, country, year end) and add business units.
+2. **People**: invite colleagues by email (they set their own password from the link) and add external parties
+   (auditors, advisers) who attend meetings but do not sign in.
+3. **Groups and roles**: put people in groups, make someone a company admin or manager at a company or business unit.
+4. **Impact matrix**: 5 × 5 by default, up to 6 × 6; set per company, business units can use their own.
+5. **Rules**: alert days, resolution thresholds, meeting buffer and more; South African defaults, changed per
+   company or business unit.
+6. **Security**: make two-step sign-in required for everyone in the account.
+7. **Licence**: one licence per module. Without one, each module runs on its free licence.
+
+## Security
+
+The same as Safety Compliance Insight: lock-out after repeated wrong passwords, sign-out when idle, two-step
+sign-in (authenticator app, passkeys, backup codes), optional per person or required for the whole account, and a
+security log of sign-ins. Every change to the organisation, people and rules is kept in the change history.
+
+## HTTPS
+
+`./scripts/setup_https.sh` switches the Mac to HTTPS (Caddy with its own certificate). Each computer or phone
+must trust the certificate once; the script says how.
+
+## On the Ubuntu server
+
+    sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name or IP> [--port 8003] [--restore <folder>]
+    ./scripts/ubuntu/update.sh          # later updates, as yourself (not sudo)
+
+With `--port` the app is `https://<IP>:<port>` (for a server shared with other apps; check free ports with
+`sudo ss -ltnp`). The app runs in `/opt/pi-company-insight` as the service `pi-company`, with daily jobs at 07:00 and backups at
+22:30. `./scripts/export_for_move.sh` packs up a Mac's data for the move.
+
+## Backups
+
+`./scripts/backup.sh` writes the database and the uploaded documents to `backups/`.

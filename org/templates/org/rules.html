@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}Rules{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Rules for {{ node }}. Each rule comes from this level, a level above it, the country pack, or the default. {% if node.level != 'company' %}A business unit only stores what it changes.{% endif %} Choose another level in the top bar.</p>
+{% include "org/_tabs.html" %}
+{% for group, items in groups.items %}
+<h2>{{ group }}</h2>
+<div class="tbl"><table class="stack"><thead><tr><th>Rule</th><th>Value</th><th>From</th>{% if can_change %}<th></th>{% endif %}</tr></thead><tbody>
+{% for r in items %}<tr>
+  <td><b>{{ r.rule.label }}</b>{% if r.module %} <span class="pill info">{{ r.module }}</span>{% endif %}{% if r.rule.help %}<div class="small muted">{{ r.rule.help }}</div>{% endif %}</td>
+  <td>{% if can_change %}<form method="post" class="row" id="f-{{ r.key }}">{% csrf_token %}<input type="hidden" name="key" value="{{ r.key }}">
+    {% if r.rule.kind == 'bool' %}<select name="value"><option value="1"{% if r.value %} selected{% endif %}>Yes</option><option value="0"{% if not r.value %} selected{% endif %}>No</option></select>
+    {% elif r.rule.kind == 'choice' %}<select name="value">{% for v, l in r.rule.choices %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    {% else %}<input name="value" value="{{ r.input }}" size="14" aria-label="{{ r.rule.label }}">{% endif %}
+    <button class="btn sm">Save</button></form>{% else %}{{ r.shown }}{% endif %}</td>
+  <td class="small">{% if r.own %}<span class="pill info">This level</span>{% else %}{{ r.source }}{% endif %}</td>
+  {% if can_change %}<td class="btns">{% if r.own %}<form method="post">{% csrf_token %}<input type="hidden" name="key" value="{{ r.key }}"><button class="btn sm ghost" name="clear" value="1">Use the Value from Above</button></form>{% endif %}</td>{% endif %}
+</tr>{% endfor %}
+</tbody></table></div>
+{% endfor %}
+{% endblock %}

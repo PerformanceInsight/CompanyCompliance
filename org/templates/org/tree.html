@@ -1,0 +1,24 @@
+{% extends "core/base.html" %}{% block title %}Organisation{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">The organisation structure. Rules are set at company level; business units use them unless they override them.</p>
+{% include "org/_tabs.html" %}
+<div class="card"><div class="list">
+  {% for node in nodes %}
+  <div class="li" style="padding-left:{% widthratio node.indent 1 28 %}px">
+    <div class="main"><div class="t"><a href="{% url 'org_node' node.pk %}">{{ node.name }}</a>{% if not node.active %} <span class="pill">Inactive</span>{% endif %}</div>
+      <div class="m">{{ node.get_level_display }}{% if node.level == 'company' and node.profile %} · {{ node.profile.get_country_display }}{% if node.profile.registration_number %} · {{ node.profile.registration_number }}{% endif %}{% endif %}</div></div>
+    <a class="btn sm ghost" href="{% url 'org_node' node.pk %}">Open</a>
+  </div>
+  {% empty %}<p class="muted">No companies yet. Add the first one below.</p>{% endfor %}
+</div>
+{% if perms.org.add_orgnode %}
+<form method="post" action="{% url 'company_add' %}" class="row" style="margin-top:12px">{% csrf_token %}
+  <input name="name" placeholder="Company name" aria-label="Company name" required style="min-width:240px">
+  <button class="btn ghost">+ Add Company</button>
+  <span class="small muted">Business units are added on the company's page.</span>
+</form>{% endif %}
+<p class="small muted" style="margin-top:10px">{% for c in licence %}{{ c.module.name }} licence: {% for r in c.rows %}{{ r.used }}{% if r.limit is not None %} of {{ r.limit }}{% endif %} {{ r.name|lower }}{% if not forloop.last %}, {% endif %}{% endfor %}.{% if not forloop.last %} {% endif %}{% endfor %}
+  {% if show_all %}<a href="?">Hide inactive</a>{% else %}<a href="?all=1">Show inactive</a>{% endif %}</p>
+</div>
+{% endblock %}

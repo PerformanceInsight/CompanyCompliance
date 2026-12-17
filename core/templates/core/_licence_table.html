@@ -1,0 +1,9 @@
+<div class="tbl" style="margin-top:12px"><table class="stack"><thead><tr><th>Licence</th><th>Module</th><th>Tier</th>{% if show_holder %}<th>Held Under</th>{% endif %}<th>Status</th><th>Valid Until</th><th>Used By</th><th></th></tr></thead><tbody>
+  {% for l in licences %}<tr>
+    <td class="num">{{ l.lid }}</td><td>{{ l.module_name }}</td><td>{{ l.tier }}{% for w in l.warnings %}<div class="warn-note">{{ w }}</div>{% endfor %}</td>{% if show_holder %}<td>{{ l.email }}</td>{% endif %}<td>{{ l.status_label }}</td><td>{{ l.period_end|date:"j M Y" }}</td>
+    <td>{% if l.in_use_here %}{% if l.current_lid == l.lid %}This account{% else %}Used before by this account{% endif %}{% elif l.elsewhere %}Another account{% elif l.other_org %}Another organisation ({{ l.org_id }}){% else %}–{% endif %}</td>
+    <td class="btns">{% if l.in_use_here and l.current_lid == l.lid %}<span class="pill info">In Use</span>
+        {% elif l.elsewhere or l.other_org %}<button class="btn sm ghost" disabled title="{% if l.elsewhere %}Another account uses this licence{% else %}This licence belongs to another organisation{% endif %}">Use This Licence</button>
+        {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="module" value="{{ l.module }}"><button class="btn sm" name="use" value="{{ l.lid }}">Use This Licence</button></form>{% endif %}</td>
+  </tr>{% endfor %}
+</tbody></table></div>

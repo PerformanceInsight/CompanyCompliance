@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% load pi_text %}
+{% block title %}{{ feature|proper }}{% endblock %}
+{% block content %}
+<h1>{{ feature|proper }}</h1>
+<div class="card">
+  <p><b>{{ feature }}</b> is part of the {{ module.name }} <b>{{ tier }}</b> plan and up. This account is on <b>{{ plan }}</b>.</p>
+  {% if can_manage %}<p>To add it, use a bigger licence on the Licence page.</p>
+  <p><a class="btn" href="{% url 'subscription' %}">Open the Licence Page</a></p>
+  {% else %}<p>Ask an Administrator of this account to add a bigger licence on the Licence page.</p>{% endif %}
+</div>
+{% endblock %}

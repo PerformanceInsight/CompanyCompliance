@@ -1,0 +1,22 @@
+{% load i18n admin_urls %}
+{# Django's submit row plus Undo Changes (put the form back as it was opened) and Cancel (leave without saving). #}
+<div class="submit-row">
+{% block submit-row %}
+{% if show_save %}<input type="submit" value="Save" class="default" name="_save">{% endif %}
+{% if show_save_as_new %}<input type="submit" value="Save as New" name="_saveasnew">{% endif %}
+{% if show_save_and_add_another %}<input type="submit" value="Save and Add Another" name="_addanother">{% endif %}
+{% if show_save_and_continue %}<input type="submit" value="{% if can_change %}Save and Continue Editing{% else %}Save and View{% endif %}" name="_continue">{% endif %}
+{% url opts|admin_urlname:'changelist' as changelist_url %}
+{% if show_save or show_save_and_continue %}
+    <button type="button" class="pi-undo button" title="Put every field back as it was when the page was opened" disabled>Undo Changes</button>
+    {% if is_popup %}<a href="#" class="closelink pi-cancel-popup" title="Close without saving">Cancel</a>
+    {% else %}<a href="{% add_preserved_filters changelist_url %}" class="closelink" title="Leave without saving and go back to the list">Cancel</a>{% endif %}
+{% elif show_close %}
+    <a href="{% add_preserved_filters changelist_url %}" class="closelink">Close</a>
+{% endif %}
+{% if show_delete_link and original %}
+    {% url opts|admin_urlname:'delete' original.pk|admin_urlquote as delete_url %}
+    <a href="{% add_preserved_filters delete_url %}" class="deletelink">Delete</a>
+{% endif %}
+{% endblock %}
+</div>

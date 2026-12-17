@@ -1,0 +1,21 @@
+{% load i18n %}<!DOCTYPE html>
+<html>
+  <head><title>{% translate 'Popup closing…' %}</title></head>
+  <body>
+    {# Same as Django's popup_response.js, but also works when the pop-up is an in-page box (iframe), not a window. #}
+    <script id="django-admin-popup-response-constants" data-popup-response="{{ popup_response_data }}">
+      (function () {
+        var data = JSON.parse(document.getElementById('django-admin-popup-response-constants').dataset.popupResponse);
+        var target = window.opener || window.parent;
+        if (!target || target === window) { return; }
+        if (data.action === 'change') {
+          target.dismissChangeRelatedObjectPopup(window, data.value, data.obj, data.new_value);
+        } else if (data.action === 'delete') {
+          target.dismissDeleteRelatedObjectPopup(window, data.value);
+        } else {
+          target.dismissAddRelatedObjectPopup(window, data.value, data.obj);
+        }
+      })();
+    </script>
+  </body>
+</html>

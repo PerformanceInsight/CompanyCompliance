@@ -1,0 +1,31 @@
+{% extends "core/base.html" %}{% block title %}People and Groups{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">People, groups and roles, as in the other Performance Insight apps. {{ counted }} user{{ counted|pluralize }} counted for the licences (system administrators are not counted).</p>
+{% include "org/_tabs.html" %}
+<div class="between" style="margin-bottom:10px">
+  <form method="get" class="row"><input name="q" value="{{ q }}" placeholder="Find a person" aria-label="Find a person"><button class="btn ghost">Find</button></form>
+  <a class="btn" href="{% url 'person_invite' %}">+ Invite User</a>
+</div>
+<div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Works At</th><th>Uses</th><th>Roles</th><th>Two-Factor</th>{% if show_rates %}<th class="num">Cost Per Hour</th>{% endif %}<th>Access</th></tr></thead><tbody>
+{% for p in users %}
+<tr{% if not p.active %} class="dim"{% endif %}>
+  <td><a href="{% url 'person_edit' p.pk %}" class="row" style="gap:8px;flex-wrap:nowrap">{% if p.user %}{% include "core/_avatar.html" with person=p.user size=26 %}{% endif %}<b>{{ p.name }}</b></a><div class="small muted">{{ p.job_title|default:p.email }}</div></td>
+  <td>{{ p.home|default:"–" }}</td>
+  <td>{% for m in modules %}{% if m.person_field == 'cadence_access' and p.cadence_access or m.person_field == 'compliance_access' and p.compliance_access %}<span class="pill info">{{ m.name }}</span> {% endif %}{% endfor %}</td>
+  <td>{% for r in p.role_list %}<div class="small">{{ r }}</div>{% empty %}<span class="small muted">–</span>{% endfor %}</td>
+  <td>{% if p.user and p.user.has_two_factor %}<span class="pill valid">On</span>{% else %}<span class="pill{% if account.two_factor == 'required' %} expired{% else %} missing{% endif %}">Not Set Up</span>{% endif %}</td>
+  {% if show_rates %}<td class="num">{% if p.hourly_rate %}R {{ p.hourly_rate }}{% else %}–{% endif %}</td>{% endif %}
+  <td>{% if not p.active %}<span class="pill">No Access</span>{% elif p.user and not p.user.has_usable_password %}<span class="pill soon">Invited</span>{% else %}<span class="pill valid">Active</span>{% endif %}</td>
+</tr>
+{% empty %}<tr><td colspan="7" class="muted">No people yet.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="grid g2" style="margin-top:14px">
+  <div class="card"><div class="between"><h3 style="margin:0">Groups</h3>{% if perms.org.add_peoplegroup %}<a class="btn sm ghost" href="{% url 'group_add' %}">+ Add Group</a>{% endif %}</div>
+    {% for g in groups %}<div class="li"><div class="main"><div class="t">{{ g.name }}</div><div class="m">{{ g.node }} · {{ g.members.all|length }} people{% if g.description %} · {{ g.description }}{% endif %}</div></div>{% if perms.org.change_peoplegroup %}<a class="btn sm ghost" href="{% url 'group_edit' g.pk %}">Edit</a>{% endif %}</div>{% empty %}<p class="small muted">No groups yet.</p>{% endfor %}</div>
+  <div class="card"><div class="between"><h3 style="margin:0">External Parties</h3><a class="btn sm ghost" href="{% url 'external_add' %}">+ Add External Party</a></div>
+    <p class="small muted">View and attend only. They see just the meetings and documents shared with them, and can't hold a role or sign.</p>
+    {% for p in externals %}<div class="li"><div class="main"><div class="t">{{ p.name }}</div><div class="m">{{ p.organisation|default:p.email }}{% if p.home %} · {{ p.home }}{% endif %}</div></div><a class="btn sm ghost" href="{% url 'person_edit' p.pk %}">Edit</a></div>{% empty %}<p class="small muted">None yet.</p>{% endfor %}</div>
+</div>
+<p class="small muted" style="margin-top:12px">User groups and roles (what people may do) are set up in {% if user.is_staff %}<a href="{% url 'admin:index' %}">Setup</a>{% else %}Setup{% endif %}; roles at levels (where) on each person's page.</p>
+{% endblock %}

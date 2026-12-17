@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% block title %}Security{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Security is the same as Safety Compliance Insight.</p>
+{% include "org/_tabs.html" %}
+<div class="grid g2">
+  <div class="card"><h3>Two-Factor Sign-In</h3>
+    <form method="post" action="{% url 'account_two_factor' %}">{% csrf_token %}
+      {% for value, label in choices %}<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 0"><input type="radio" name="two_factor" value="{{ value }}"{% if account.two_factor == value %} checked{% endif %} style="margin-top:3px"><span>{{ label }}</span></label>{% endfor %}
+      <p class="small muted">Authenticator app, passkey or backup codes. Each person sets it up under My Profile.</p>
+      <button class="btn">Save</button></form>
+    <div class="msg{% if account.two_factor == 'required' and with_2fa < total %} warning{% endif %}" style="margin-top:12px">{{ with_2fa }} of {{ total }} people use two-factor sign-in.{% if account.two_factor == 'required' and with_2fa < total %} The others are asked to set it up at their next sign-in.{% endif %}</div>
+  </div>
+  <div class="card"><h3>Sign-In Rules</h3>
+    <div class="kv"><div><b>Lockout</b>After {{ lockout_attempts }} wrong passwords, for {{ lockout_minutes }} minutes</div><div><b>Idle sign-out</b>After {{ idle_minutes }} minutes</div><div><b>Longest session</b>{{ session_hours }} hours</div></div>
+    <p class="small muted">Set for the whole server (in its settings file), the same in every account.</p>
+    {% if can_see_log %}<p class="small"><a href="{% url 'admin:accounts_securityevent_changelist' %}">Security log</a> · <a href="{% url 'admin:records_auditevent_changelist' %}">Audit history</a></p>{% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}{% block title %}Admin{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">{{ account.name }} · {{ done }} of {{ total }} setup steps done. Companies and people are enough to start.</p>
+{% include "org/_tabs.html" %}
+<div class="card"><div class="list">
+  {% for s in steps %}
+  <div class="li"><span class="pill {% if s.done %}valid{% else %}missing{% endif %}" style="min-width:64px;text-align:center">{% if s.done %}Done{% elif s.optional %}Optional{% else %}To Do{% endif %}</span>
+    <div class="main"><div class="t">{{ forloop.counter }}. {{ s.title }}</div><div class="m">{{ s.what }}</div></div>
+    <a class="btn sm ghost" href="{% url s.url %}">Open</a></div>
+  {% endfor %}
+</div></div>
+{% if cards %}
+<div class="card" style="margin-top:14px"><div class="between"><div><b>Licence</b>
+  <div class="small muted">{% for c in cards %}{{ c.module.name }}: {% if c.sub %}{{ c.sub.plan }}{% if c.sub.paid_until %}, until {{ c.sub.paid_until|date:"j M Y" }}{% endif %}{% else %}no licence yet{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</div></div>
+  {% if perms.access.manage_account_users %}<a class="btn sm ghost" href="{% url 'subscription' %}">Open</a>{% endif %}</div></div>
+{% endif %}
+{% endblock %}

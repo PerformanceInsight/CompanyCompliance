@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+staticfiles/
+/media/
+backups/
+*.pyc
+logs/
+.DS_Store
+logs-caddy.txt
+*.crt
+move-*/

@@ -1,0 +1,16 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<p class="sub" style="margin-bottom:4px"><a href="{% url 'two_factor' %}">Two-Factor Sign-In</a></p>
+<h1>{{ title }}</h1>
+<div class="card" style="max-width:520px">
+<form method="post">{% csrf_token %}
+  <div class="form-grid">
+    {% for f in form %}
+    <label for="{{ f.id_for_label }}">{{ f.label|proper }}</label>
+    <div>{{ f }}{{ f.errors }}{% if f.help_text %}<div class="help">{{ f.help_text }}</div>{% endif %}</div>
+    {% endfor %}
+    <span></span><div><button class="btn">Confirm</button> <a class="btn ghost" href="{% url 'two_factor' %}">Cancel</a></div>
+  </div>
+</form>
+</div>
+{% endblock %}

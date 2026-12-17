@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}{% block title %}Invitation Link{% endblock %}
+{% block content %}
+<div class="card" style="max-width:480px;margin:40px auto">
+  <h1>This Link No Longer Works</h1>
+  <p>It was used already or is more than a week old. If you chose a password, <a href="{% url 'login' %}">sign in</a>. Otherwise ask your administrator to send the invitation again, or use <a href="{% url 'password_reset' %}">Forgot your password?</a></p>
+</div>
+{% endblock %}

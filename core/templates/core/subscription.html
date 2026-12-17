@@ -1,0 +1,73 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Licence{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Works like the Subscription page in Safety Compliance Insight and the other Performance Insight apps, with one licence per module. Licences come from the licensing service; nothing is typed in by hand.</p>
+{% include "org/_tabs.html" %}
+{% for p in problems %}<p class="msg error">{{ p }}</p>{% endfor %}
+{% if enabled %}<form method="post" class="row" style="margin-bottom:12px;justify-content:flex-end">{% csrf_token %}<button class="btn ghost" name="check" value="1">Check Now</button></form>{% endif %}
+<div class="grid g2">
+  {% for c in cards %}{% with sub=c.sub %}
+  <div class="card">
+    <div class="between"><h3 style="margin:0">{{ c.module.name }}{% if sub %}: {{ sub.plan }}{% endif %}</h3>
+      {% if sub and sub.from_licence %}<span class="pill{% if sub.licence_status == 'active' %} valid{% elif sub.licence_status == 'expired' or sub.licence_status == 'revoked' %} expired{% else %} soon{% endif %}">{{ sub.licence_status|default:"unknown"|capfirst }}</span>{% endif %}</div>
+    {% if sub %}
+    <p class="small muted" style="margin:6px 0 10px">{% if sub.from_licence %}Licence {{ sub.licence_id }} · held under {{ sub.licence_email }}{% if sub.paid_until %} · valid until {{ sub.paid_until|date:"j F Y" }}{% if sub.grace_days %}, plus {% if sub.grace_days == 1 %}1 day's{% else %}{{ sub.grace_days }} days'{% endif %} grace{% endif %}{% endif %} · last checked {{ sub.checked_at|date:"j M Y H:i"|default:"never" }}{% endif %}</p>
+    {% if sub.last_error %}<p class="msg warning">The last check failed: {{ sub.last_error }}. The licence stays in force until the service can be reached.</p>{% endif %}
+    {% else %}
+    <p class="small muted" style="margin:6px 0 10px">{% if not enabled %}Licences are switched off, so nothing is limited.{% elif not c.configured %}This module has no app key for the licensing service yet, so nothing is limited.{% else %}No licence yet: find or upload one below. Until then it uses the free plan as soon as the licensing service can be reached.{% endif %}</p>
+    {% endif %}
+    <table class="mini" style="min-width:0"><thead><tr><th>Counts Against the Licence</th><th class="num">In Use</th><th class="num">Allowed</th></tr></thead><tbody>
+      {% for r in c.rows %}<tr class="{% if r.over %}over{% endif %}"><td>{{ r.name }}</td><td class="num">{{ r.used }}</td><td class="num">{% if r.limit is None %}No limit{% else %}{{ r.limit }}{% endif %}</td></tr>{% endfor %}
+    </tbody></table>
+  </div>
+  {% endwith %}{% endfor %}
+</div>
+<p class="small muted" style="margin-top:10px">Only active companies, and active users with access to the module, count. Nothing is removed when a licence ends: the module drops to its free plan. While it has more than its plan allows, it is read-only (view, export and download only) until it is within the limits or has a bigger licence.</p>
+
+{% if enabled %}
+<div class="card" style="margin-top:14px">
+  <h2 style="margin-top:0">{{ "organisation"|proper }}</h2>
+  {% if account.org_id %}
+  <p><b class="num">{{ account.org_id }}</b> {{ account.org_name }}</p>
+  <p class="small muted">The organisation this account belongs to in the licensing service; the same Org ID in every Performance Insight app. Its licences are listed here. To change it, contact Simpology.</p>
+  {% if org_code_needed %}<div class="msg warning" style="margin:0">To see the organisation's licences, first confirm the email of someone in {{ account.org_name|default:account.org_id }} below (Find Licences by Email): we email a code to it.</div>
+  {% elif org_found %}{% include "core/_licence_table.html" with licences=org_found show_holder=True %}
+  {% elif org_found is not None %}<p class="small muted">The organisation has no licences for these modules yet.</p>{% endif %}
+  {% else %}
+  <p class="small muted">Link this account to its organisation with the Org ID Simpology gave you (e.g. ORG-00001). First confirm the email of someone in the organisation below (we email a code to it). Its licences are then listed here, and only its licences can be used. Choosing a licence below links it too.</p>
+  <form method="post" class="row">{% csrf_token %}{{ link_form.org_id }}<button class="btn" name="link" value="1">Link</button></form>
+  {% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="margin-top:0">{{ "find licences by email"|proper }}</h2>
+  <p class="small muted">Licences are bought under an email; one email can hold several. Each licence is for one account: the first account to use it keeps it. To keep licences private, we email a 6-digit code to that email before showing them.</p>
+  <form method="get" class="row">{{ find_form.email }}<button class="btn">Find</button></form>
+  {% if code_email %}
+  <div style="margin-top:12px">
+    {% if code_sent %}
+    <p>Type the code we emailed to <b>{{ code_email }}</b>.</p>
+    <form method="post" class="row">{% csrf_token %}{{ code_form.email }}{{ code_form.code }}<button class="btn" name="check_code" value="1">Confirm</button></form>
+    <form method="post" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="c-email" value="{{ code_email }}"><button class="btn ghost" name="send_code" value="1">Send a New Code</button></form>
+    {% else %}
+    <div class="msg">First confirm that <b>{{ code_email }}</b> is yours (or ask its owner for the code): we email a 6-digit code to it. It works for 15 minutes.</div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="c-email" value="{{ code_email }}"><button class="btn" name="send_code" value="1">Send Code</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if found is not None %}{% if found %}{% include "core/_licence_table.html" with licences=found %}{% else %}<p class="small muted">No licences are held under that email.</p>{% endif %}{% endif %}
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2 style="margin-top:0">{{ "upload a certificate"|proper }}</h2>
+  <p class="small muted">The certificate (.pilic) is checked before it is used; the module is read from it. A certificate already tied to another account is refused.</p>
+  <form method="post" enctype="multipart/form-data" class="form">{% csrf_token %}
+    <label>{{ upload_form.file.label }}{{ upload_form.file }}</label>
+    <label>{{ upload_form.text.label }}{{ upload_form.text }}</label>
+    {{ upload_form.non_field_errors }}
+    <div><button class="btn" name="upload" value="1">Upload</button></div>
+  </form>
+</div>
+<p class="small muted" style="margin-top:12px">To buy or upgrade, use the Performance Insight store; the new licence then shows up here under its email. When a paid licence lapses after its grace days, the module moves to its free plan and keeps all data.</p>
+{% endif %}
+{% endblock %}
