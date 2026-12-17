@@ -137,8 +137,29 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   (`?template=`), with `suggest_due` from the company's year end. Not legal advice: keep descriptions short pointers.
 - Permissions: module users see all requirements; add/change_requirement to add/edit; add_evidence or being the
   responsible person to add evidence and Mark Complete. Admin › Compliance (`compliance_setup`, no namespace).
-- Not built yet (phase 5 rest): registers (directors, shares, beneficial ownership) with as-at history, organogram,
-  report library and compliance/filing packs; the trends dashboard is phase 6.
+- Evidence kind "report": `Requirement.report` (directors, securities, beneficial) made from the register on the
+  requirement page (`reports.as_evidence`); the SA pack's register templates use it.
+
+## Registers, reports and packs (`compliance/registers.py`, `reports.py`, `packs.py`, `register_views.py`)
+
+- Design: Register and register entry, Party and ownership link. `Party` (natural person, company, trust, other;
+  account-wide, never deleted); an account company is a party with `company` set (`party_for_company`). ID numbers
+  and addresses need `compliance.view_party_details` (Administrators only by default, `access/setup.ADMIN_ONLY`;
+  hidden in screens, PDFs and the audit log).
+- Everything is dated, shown "as at" any day (`?at=`), nothing deleted: `DirectorEntry` (appointed / ceased; with an
+  unsigned `resolution` it is pending and off the register until signed), `ShareTransaction` (issue / transfer /
+  cancel; holdings = sum up to the day; `check_transaction` refuses a holding below zero on any later day and more
+  than `ShareClass.authorised`), `OwnershipLink` (owners of trusts and OUTSIDE companies only, dated %).
+- Ownership: account companies from the securities register (voting classes only), others from links.
+  `tree` walks upward (loops stop), effective % = product along a path, summed over paths; beneficial owners =
+  natural persons >= rule `beneficial_ownership_percent` (5). Organogram = the same tree.
+- Report library (`reports.REPORTS`, keys stored on requirements and packs: never rename): directors, securities,
+  beneficial, organogram, status, resolutions; `pdf()` and `flowables()` (reportlab, styles from cadence.minutes).
+- Packs (`packs.make`, `Pack`): compliance pack = one PDF (cover, contents with page numbers, sections, every page
+  stamped "Page n of N"); filing pack = separate PDFs / original files in a zip. File sections: signed resolutions
+  and minutes in the period, latest evidence document per requirement; non-PDF/picture files are named in
+  `Pack.notes`. Run Again = the form prefilled from a pack (`?again=`).
+- Not built yet: mandates register; Zoho Sign; the trends dashboard is phase 6.
 
 ## UI rules
 

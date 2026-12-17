@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}{% block title %}Ownership Organogram{% endblock %}
+{% block content %}
+{% include "compliance/_reg_head.html" with title="Beneficial Ownership Organogram" report="organogram" sub="drawn from the securities registers and the ownership links" %}
+<p class="sub">Owners above the company, upward. Highlighted: natural persons at or above the {{ threshold|floatformat:-2 }}% threshold.</p>
+<style>
+.org{overflow-x:auto;padding:8px 0}
+.org ul{display:flex;justify-content:center;gap:14px;list-style:none;margin:0;padding:18px 0 0;position:relative}
+.org li{display:flex;flex-direction:column-reverse;align-items:center;position:relative}
+.org>ul{padding-top:0}
+.org-box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:150px;text-align:center}
+.org-box.hi{border-color:var(--warn);background:var(--warn-bg)}
+.org li>ul{padding:0 0 18px}
+.org li>ul>li::after{content:"";position:absolute;bottom:-18px;left:50%;width:2px;height:18px;background:var(--line)}
+.org-root{display:flex;justify-content:center}
+</style>
+<div class="card org">
+  {% if root.owners %}<ul>{% for o in root.owners %}{% include "compliance/_org_node.html" %}{% endfor %}</ul>{% endif %}
+  <div style="width:2px;height:18px;background:var(--line);margin:0 auto{% if not root.owners %};display:none{% endif %}"></div>
+  <div class="org-root"><div class="org-box"><b>{{ root.party }}</b><div class="small muted">This company</div></div></div>
+  {% if not root.owners %}<p class="muted" style="text-align:center">No shareholders recorded on this date.</p>{% endif %}
+</div>
+{% endblock %}

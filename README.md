@@ -56,6 +56,19 @@ the chosen meeting type (e.g. Board) close a requirement by themselves. Alerts g
 before the due date, then daily once overdue (change the days in **Admin › Rules**), to the responsible person, the
 compliance group of the level and any group named on the requirement.
 
+## Registers, reports and packs
+
+**Registers** holds the directors register, the shareholders and shares (securities) register, the beneficial
+ownership register and the ownership organogram of the company in the top bar, each "as at" any date. People and
+entities are recorded once under **Parties**. Record share issues and transfers, and for a trust or an outside
+company who owns or benefits from it: effective ownership is worked out through every path, and natural persons at
+or above 5% (a rule in Admin › Rules) are the beneficial owners. ID numbers and addresses show only to
+Administrators.
+
+**Reports & Packs** prints any register or the compliance status as PDF, and builds a compliance pack (one PDF with
+cover, contents and page numbers: registers, signed resolutions and minutes, current evidence) or a filing pack for
+CIPC (separate PDFs in a zip). **Run Again** makes next year's pack with the same choices.
+
 ## Security
 
 The same as Safety Compliance Insight: lock-out after repeated wrong passwords, sign-out when idle, two-step

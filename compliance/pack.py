@@ -22,6 +22,7 @@ class Template:
     description: str = ""
     due: str = ""                  # how to suggest the next due date (see suggest_due)
     meeting_type: str = ""         # for evidence "minutes": the default meeting type's name
+    report: str = ""               # for evidence "report": the register report (compliance/reports.py key)
 
 
 ZA = [
@@ -45,12 +46,14 @@ ZA = [
              meeting_type="Board",
              description="Hold board meetings as the MOI or board charter asks. Closes itself when the signed "
                          "minutes of a board meeting are stored."),
-    Template("za_directors_register", "Directors Register Up to Date", "Governance", "ongoing",
+    Template("za_directors_register", "Directors Register Up to Date", "Governance", "ongoing", evidence="report",
+             report="directors",
              description="Keep a register of the directors, with their details and changes (Companies Act s24). "
-                         "Evidence: the current register."),
-    Template("za_securities_register", "Securities Register Up to Date", "Governance", "ongoing",
+                         "Evidence: the register report, made from Registers › Directors."),
+    Template("za_securities_register", "Securities Register Up to Date", "Governance", "ongoing", evidence="report",
+             report="securities",
              description="Keep the securities (share) register of every issue and transfer of shares (Companies "
-                         "Act s50). Evidence: the current register."),
+                         "Act s50). Evidence: the register report, made from Registers › Shareholders and Shares."),
     Template("za_information_officer", "Information Officer Registered (POPIA)", "Legal", "ongoing",
              description="Register the information officer, and any deputies, with the Information Regulator "
                          "(POPIA s55). Evidence: the registration confirmation."),

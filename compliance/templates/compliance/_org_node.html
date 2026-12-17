@@ -1,0 +1,3 @@
+<li><div class="org-box{% if o.party.is_natural and o.effective >= threshold %} hi{% endif %}"><b>{{ o.party }}</b><div class="small muted">{{ o.party.get_kind_display }}{% if o.basis %} · {{ o.basis }}{% endif %}</div>
+<div class="small">{{ o.percent|floatformat:-2 }}% direct{% if o.party.is_natural %} · <b>{{ o.effective|floatformat:-2 }}% effective</b>{% endif %}{% if o.loop %} · loop{% endif %}</div></div>
+{% if o.owners and not o.loop %}<ul>{% for o in o.owners %}{% include "compliance/_org_node.html" %}{% endfor %}</ul>{% endif %}</li>

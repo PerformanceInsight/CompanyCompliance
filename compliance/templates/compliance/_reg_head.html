@@ -1,0 +1,12 @@
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › Registers</div>
+<div class="between"><div><h1>{{ title }}</h1><p class="sub">{{ company }}{% if sub %} · {{ sub }}{% endif %}. Choose another company in the top bar.</p></div>
+  <form class="row" method="get">{% if tab != 'parties' %}<label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label>{% endif %}
+  {% if report %}<a class="btn ghost" href="{% url 'compliance:report_pdf' report %}?at={{ at|date:'Y-m-d' }}" target="_blank">Report (PDF)</a>{% endif %}{{ buttons|default:"" }}</form></div>
+<div class="tabs">
+  <a href="{% url 'compliance:directors' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'directors' %}on{% endif %}">Directors</a>
+  <a href="{% url 'compliance:shares' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'shares' %}on{% endif %}">Shareholders and Shares</a>
+  <a href="{% url 'compliance:beneficial' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'beneficial' %}on{% endif %}">Beneficial Ownership</a>
+  <a href="{% url 'compliance:organogram' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'organogram' %}on{% endif %}">Ownership Organogram</a>
+  <a href="{% url 'compliance:parties' %}" class="{% if tab == 'parties' %}on{% endif %}">Parties</a>
+</div>
+{% if at != today and tab != 'parties' %}<div class="msg info">Shown as at <b>{{ at|date:"j F Y" }}</b>. <a href="?">Back to today</a>.</div>{% endif %}

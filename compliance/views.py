@@ -122,7 +122,7 @@ def requirement_new(request):
         profile = getattr(company, "profile", None)
         initial.update({"name": template.name, "description": template.description, "frequency": template.frequency,
                         "evidence_kind": template.evidence, "compliance_type": getattr(ctype, "pk", None),
-                        "meeting_type": getattr(mtype, "pk", None), "node": company.pk,
+                        "meeting_type": getattr(mtype, "pk", None), "node": company.pk, "report": template.report,
                         "due_date": pack.suggest_due(template, timezone.localdate(),
                                                      profile.financial_year_end if profile else None)})
     form = RequirementForm(request.POST or None, initial=initial, company=company)
@@ -200,6 +200,11 @@ def requirement(request, pk):
                 res = get_object_or_404(Resolution, pk=request.POST.get("resolution"))
                 services.add_evidence(req, me, resolution=res)
                 messages.success(request, f"Linked {res}.")
+            elif action == "report":
+                from compliance import reports
+
+                ev = reports.as_evidence(req, timezone.localdate(), me, request.user)
+                messages.success(request, f"Evidence added: {ev}.")
             elif action == "complete":
                 form = CompleteForm(request.POST)
                 if not form.is_valid():

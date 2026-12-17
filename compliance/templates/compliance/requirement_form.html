@@ -13,8 +13,10 @@
 (function () {
   var ev = document.getElementById("id_evidence_kind"), fr = document.getElementById("id_frequency");
   function sync() {
-    var mt = document.getElementById("row-meeting_type"), due = document.getElementById("row-due_date");
+    var mt = document.getElementById("row-meeting_type"), due = document.getElementById("row-due_date"),
+        rp = document.getElementById("row-report");
     if (mt && ev) mt.style.display = ev.value === "minutes" ? "" : "none";
+    if (rp && ev) rp.style.display = ev.value === "report" ? "" : "none";
     if (due && fr) due.style.display = fr.value === "ongoing" ? "none" : "";
   }
   if (ev) ev.addEventListener("change", sync);

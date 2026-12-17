@@ -1,0 +1,36 @@
+{% extends "core/base.html" %}{% block title %}Reports and Packs{% endblock %}
+{% block content %}
+<h1>Reports and Packs</h1>
+<p class="sub">{{ company }}. Run any report as PDF as at any date, or build a compliance pack (auditors, banks, investors) or a filing pack (CIPC). Choose another company in the top bar.</p>
+<div class="card"><h3 style="margin-top:0">Report Library</h3>
+<form method="get" class="row" style="margin-bottom:8px"><label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>
+{% for k, t, d in reports %}<div class="li"><div class="main"><div class="t">{{ t }}</div><div class="m">{{ d }}</div></div><a class="btn sm ghost" href="{% url 'compliance:report_pdf' k %}?at={{ at|date:'Y-m-d' }}" target="_blank">PDF</a></div>{% endfor %}
+</div>
+<div class="grid g2r" style="margin-top:14px" id="packs">
+{% if perms.compliance.add_pack %}<div class="card"><h3 style="margin-top:0">Build a Pack</h3>
+  {% if missing %}<div class="msg warning">{{ missing|length }} requirement{{ missing|length|pluralize }} {{ missing|length|pluralize:"is,are" }} non-compliant: {% for r in missing|slice:":5" %}<a href="{% url 'compliance:requirement' r.pk %}">{{ r.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% if missing|length > 5 %} and more{% endif %}. The pack shows them as they are.</div>{% endif %}
+  <form method="post" class="form">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  <div><span class="small"><b>Kind</b></span><div class="row" style="gap:18px;margin-top:4px">{% for r in form.kind %}<label style="display:flex;gap:6px;align-items:center;font-weight:400">{{ r.tag }} {{ r.choice_label }}</label>{% endfor %}</div></div>
+  {% include "cadence/_field.html" with f=form.title %}
+  <div class="grid g2">{% include "cadence/_field.html" with f=form.as_at %}{% include "cadence/_field.html" with f=form.period_from %}</div>
+  <div><span class="small"><b>Sections</b></span>{% if form.sections.errors %} <span class="neg">{{ form.sections.errors|join:" " }}</span>{% endif %}
+    <div style="margin-top:4px">{% for c in form.sections %}<label style="display:flex;gap:8px;align-items:center;font-weight:400;padding:3px 0">{{ c.tag }} {{ c.choice_label }}</label>{% endfor %}</div></div>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:400">{{ form.separate }} {{ form.separate.label }}</label>
+  <p class="small muted">Compliance pack: one PDF with a cover, contents and page numbers, like a safety file. Filing pack (CIPC): usually the registers as separate PDFs. Current evidence = the latest document of each requirement.</p>
+  <div><button class="btn">Make the Pack</button></div></form>
+  <script>
+  /* A filing pack starts with the registers as separate PDFs. */
+  document.querySelectorAll("input[name=kind]").forEach(function (r) { r.addEventListener("change", function () {
+    if (!r.checked) return;
+    var filing = r.value === "filing", keep = {{ filing|safe }};
+    document.querySelectorAll("input[name=sections]").forEach(function (c) { c.checked = filing ? keep.indexOf(c.value) >= 0 : true; });
+    document.querySelector("input[name=separate]").checked = filing;
+    var t = document.querySelector("input[name=title]"); t.value = t.value.replace(filing ? /^Compliance pack/ : /^Filing pack/, filing ? "Filing pack" : "Compliance pack");
+  }); });
+  </script>
+</div>{% endif %}
+<div class="card"><h3 style="margin-top:0">Packs Made</h3>
+{% for p in packs %}<div class="li"><div class="main"><div class="t"><a href="{% url 'document' p.document.pk %}{% if not p.separate %}?inline=1{% endif %}" target="_blank">{{ p.title }}</a></div><div class="m">{{ p.get_kind_display }} · as at {{ p.as_at|date:"j M Y" }} · {{ p.created|date:"j M Y" }}{% if p.created_by %} by {{ p.created_by.get_full_name|default:p.created_by.username }}{% endif %}{% if p.separate %} · zip{% endif %}</div>{% if p.notes %}<div class="m">{{ p.notes|join:" " }}</div>{% endif %}</div>{% if perms.compliance.add_pack %}<a class="btn sm ghost" href="?again={{ p.pk }}#packs">Run Again</a>{% endif %}</div>
+{% empty %}<p class="small muted">None yet.</p>{% endfor %}</div>
+</div>
+{% endblock %}

@@ -153,6 +153,8 @@ def _check(req, first_due=None, creating=False):
             errors["meeting_type"] = "Choose the meeting type whose signed minutes close it."
         elif req.meeting_type.company_id != getattr(company, "pk", None):
             errors["meeting_type"] = "Choose a meeting type of this company."
+    if req.evidence_kind == Requirement.REPORT and not req.report:
+        errors["report"] = "Choose the register report that is the evidence."
     if creating and req.frequency != Requirement.ONGOING and first_due is None:
         errors["due_date"] = "Type the next due date."
     if errors:
@@ -165,6 +167,8 @@ def create(req, first_due=None, user=None):
     _check(req, first_due, creating=True)
     if req.evidence_kind != Requirement.MINUTES:
         req.meeting_type = None
+    if req.evidence_kind != Requirement.REPORT:
+        req.report = ""
     req.created_by = user
     req.save()
     Period.objects.create(requirement=req, due_date=None if req.frequency == Requirement.ONGOING else first_due)
@@ -177,6 +181,8 @@ def update(req, next_due=None):
     _check(req)
     if req.evidence_kind != Requirement.MINUTES:
         req.meeting_type = None
+    if req.evidence_kind != Requirement.REPORT:
+        req.report = ""
     period = req.open_period
     if period is not None:
         if req.frequency == Requirement.ONGOING:
@@ -207,10 +213,10 @@ def _open_period(req):
 
 
 @transaction.atomic
-def add_evidence(req, person, *, document=None, minutes=None, resolution=None, note=""):
+def add_evidence(req, person, *, document=None, minutes=None, resolution=None, note="", report=False):
     period = _open_period(req)
     if document is not None:
-        kind = Requirement.DOCUMENT
+        kind = Requirement.REPORT if report else Requirement.DOCUMENT
     elif minutes is not None:
         if minutes.status != minutes.SIGNED:
             raise ValidationError("Only signed minutes count as evidence.")

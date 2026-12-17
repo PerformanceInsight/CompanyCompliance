@@ -40,9 +40,13 @@ class Requirement(models.Model):
                    (THREE_YEARLY, "Every 3 years"), (ONGOING, "Ongoing (no due date)")]
     MONTHS = {MONTHLY: 1, TWO_MONTHLY: 2, QUARTERLY: 3, HALF_YEARLY: 6, YEARLY: 12, TWO_YEARLY: 24, THREE_YEARLY: 36}
 
-    DOCUMENT, MINUTES, RESOLUTION, CONFIRMATION = "document", "minutes", "resolution", "confirmation"
+    DOCUMENT, MINUTES, RESOLUTION, CONFIRMATION, REPORT = (
+        "document", "minutes", "resolution", "confirmation", "report")
     EVIDENCE = [(DOCUMENT, "Uploaded document"), (MINUTES, "Signed minutes of a meeting type"),
-                (RESOLUTION, "Signed resolution"), (CONFIRMATION, "Written confirmation (no document)")]
+                (RESOLUTION, "Signed resolution"), (CONFIRMATION, "Written confirmation (no document)"),
+                (REPORT, "Register report")]
+    REPORTS = [("directors", "Directors register"), ("securities", "Securities register"),
+               ("beneficial", "Beneficial ownership register")]
 
     node = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="requirements",
                              verbose_name="level", help_text="The company or business unit it applies to.")
@@ -63,6 +67,9 @@ class Requirement(models.Model):
                                      related_name="requirements",
                                      help_text="For signed minutes: their meeting's type. Signed minutes of this "
                                                "type close the requirement by themselves.")
+    report = models.CharField(max_length=20, choices=REPORTS, blank=True,
+                              help_text="For a register report: which register. Made from the register on the "
+                                        "requirement page.")
     active = models.BooleanField(default=True, help_text="Inactive requirements are kept with their history but "
                                                          "not counted or alerted.")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
@@ -199,3 +206,191 @@ class Incident(models.Model):
         from django.utils import timezone
 
         return max(((self.end or today or timezone.localdate()) - self.start).days, 1)
+
+
+# ---------------------------------------------------------------- registers (design: Register and register entry,
+# Party and ownership link). Every entry is dated (from / to), so each register and the organogram can be shown "as
+# at" any day. Nothing is deleted: an entry ends (ceased, transferred) and the history stays. Rules in
+# compliance/registers.py.
+
+class Party(models.Model):
+    """Someone who can hold shares, be a director or own another party: a natural person, a company (one of the
+    account's own, linked by `company`, or an outside one), a trust or another entity."""
+
+    NATURAL, COMPANY, TRUST, OTHER = "natural", "company", "trust", "other"
+    KINDS = [(NATURAL, "Natural person"), (COMPANY, "Company"), (TRUST, "Trust"), (OTHER, "Other entity")]
+
+    kind = models.CharField(max_length=10, choices=KINDS, default=NATURAL)
+    name = models.CharField(max_length=200)
+    id_number = models.CharField("ID, passport or registration number", max_length=60, blank=True)
+    nationality = models.CharField("nationality or country", max_length=60, blank=True)
+    address = models.TextField("residential or registered address", blank=True)
+    email = models.EmailField(blank=True)
+    person = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="parties",
+                               help_text="If this party is one of the people in the app.")
+    company = models.OneToOneField("org.OrgNode", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="party", limit_choices_to={"level": "company"},
+                                   help_text="If this party is one of this account's companies: its shareholders "
+                                             "then come from its securities register.")
+    notes = models.TextField(blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "party"
+        verbose_name_plural = "parties"
+        ordering = [Lower("name")]
+        permissions = [("view_party_details", "Can see ID numbers and addresses of parties")]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def is_natural(self):
+        return self.kind == self.NATURAL
+
+
+class DirectorEntry(models.Model):
+    DIRECTOR, ALTERNATE, PRESCRIBED, SECRETARY = "director", "alternate", "prescribed_officer", "secretary"
+    ROLES = [(DIRECTOR, "Director"), (ALTERNATE, "Alternate director"), (PRESCRIBED, "Prescribed officer"),
+             (SECRETARY, "Company secretary")]
+    EXECUTIVE, NON_EXECUTIVE, INDEPENDENT = "executive", "non_executive", "independent"
+    DESIGNATIONS = [(EXECUTIVE, "Executive"), (NON_EXECUTIVE, "Non-executive"),
+                    (INDEPENDENT, "Independent non-executive")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="director_entries",
+                                limit_choices_to={"level": "company"})
+    party = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="director_entries",
+                              limit_choices_to={"kind": "natural"}, verbose_name="person")
+    role = models.CharField(max_length=20, choices=ROLES, default=DIRECTOR)
+    designation = models.CharField(max_length=20, choices=DESIGNATIONS, blank=True)
+    appointed = models.DateField()
+    ceased = models.DateField(null=True, blank=True, help_text="Resigned, removed or term ended.")
+    ceased_reason = models.CharField(max_length=200, blank=True)
+    resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="director_entries",
+                                   help_text="The appointing resolution. Until it is signed the entry is pending.")
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "directors register entry"
+        verbose_name_plural = "directors register"
+        ordering = ["company", "-appointed", "-id"]
+
+    def __str__(self):
+        return f"{self.party} ({self.get_role_display()}, {self.company})"
+
+    @property
+    def pending(self):
+        return self.resolution_id is not None and self.resolution.status != "signed"
+
+
+class ShareClass(models.Model):
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="share_classes",
+                                limit_choices_to={"level": "company"})
+    name = models.CharField(max_length=80, default="Ordinary shares")
+    authorised = models.PositiveBigIntegerField(null=True, blank=True, help_text="As in the MOI. Empty = not limited.")
+    par_value = models.DecimalField(max_digits=14, decimal_places=4, null=True, blank=True,
+                                    help_text="Empty = no par value.")
+    voting = models.BooleanField(default=True, help_text="Counts for ownership percentages and beneficial "
+                                                         "ownership.")
+
+    class Meta:
+        verbose_name = "share class"
+        verbose_name_plural = "share classes"
+        ordering = ["company", Lower("name")]
+        constraints = [models.UniqueConstraint(fields=["company", "name"], name="one_share_class_name")]
+
+    def __str__(self):
+        return self.name
+
+
+class ShareTransaction(models.Model):
+    """One line of the securities register: an issue (to), a transfer (from → to) or a buy-back or cancellation
+    (from). Holdings on any day are the sum of the transactions up to that day."""
+
+    ISSUE, TRANSFER, CANCEL = "issue", "transfer", "cancel"
+    KINDS = [(ISSUE, "Issue (allotment)"), (TRANSFER, "Transfer"), (CANCEL, "Buy-back or cancellation")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="share_transactions",
+                                limit_choices_to={"level": "company"})
+    share_class = models.ForeignKey(ShareClass, on_delete=models.PROTECT, related_name="transactions")
+    kind = models.CharField(max_length=10, choices=KINDS, default=ISSUE)
+    date = models.DateField()
+    from_party = models.ForeignKey(Party, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                   verbose_name="from")
+    to_party = models.ForeignKey(Party, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+                                 verbose_name="to")
+    shares = models.PositiveBigIntegerField()
+    consideration = models.DecimalField("consideration (R)", max_digits=16, decimal_places=2, null=True, blank=True)
+    certificate = models.CharField("certificate number", max_length=40, blank=True)
+    resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="share_transactions")
+    note = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "share transaction"
+        verbose_name_plural = "securities register"
+        ordering = ["company", "date", "id"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} of {self.shares} {self.share_class} on {self.date}"
+
+
+class OwnershipLink(models.Model):
+    """Who owns or benefits from a party that is NOT one of the account's companies (a trust's beneficiaries, an
+    outside company's shareholders), with the percentage. Account companies get theirs from the securities
+    register."""
+
+    owner = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="owns")
+    owned = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="owned_by")
+    percent = models.DecimalField(max_digits=7, decimal_places=4)
+    basis = models.CharField(max_length=100, blank=True, help_text="E.g. Shareholder, Beneficiary, Member.")
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "ownership link"
+        verbose_name_plural = "ownership links"
+        ordering = ["owned", "-percent"]
+
+    def __str__(self):
+        return f"{self.owner} holds {self.percent}% of {self.owned}"
+
+
+# ---------------------------------------------------------------- packs
+
+class Pack(models.Model):
+    """A generated compliance pack (one combined PDF) or filing pack (separate PDFs in a zip). Kept with its
+    choices so it can be made again later ("Run Again")."""
+
+    COMPLIANCE, FILING = "compliance", "filing"
+    KINDS = [(COMPLIANCE, "Compliance pack"), (FILING, "Filing pack")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="packs",
+                                limit_choices_to={"level": "company"})
+    kind = models.CharField(max_length=12, choices=KINDS, default=COMPLIANCE)
+    title = models.CharField(max_length=200)
+    as_at = models.DateField()
+    period_from = models.DateField(help_text="Minutes and resolutions signed from this date.")
+    sections = models.JSONField(default=list)
+    separate = models.BooleanField(default=False, help_text="Separate PDFs in a zip file instead of one PDF.")
+    document = models.ForeignKey("records.Document", on_delete=models.PROTECT, related_name="+")
+    notes = models.JSONField(default=list, blank=True, help_text="What was left out, and why.")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "pack"
+        verbose_name_plural = "packs"
+        ordering = ["-created", "-id"]
+
+    def __str__(self):
+        return self.title

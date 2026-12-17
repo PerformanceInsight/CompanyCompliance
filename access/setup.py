@@ -27,7 +27,9 @@ NOT_DEFAULT = {"view_restricted_personal_data"}
 # Admin-only parts of Cadence Insight: meeting type rules, calendar connections, seeing every meeting.
 ADMIN_ONLY = {"add_meetingtype", "change_meetingtype", "delete_meetingtype", "add_calendarconnection",
               "change_calendarconnection", "delete_calendarconnection", "view_calendarconnection",
-              "view_all_meetings"}
+              "view_all_meetings",
+              # ID numbers and addresses in the registers (POPIA): Administrators only by default
+              "view_party_details"}
 
 
 def _perms(*, apps=ACCOUNT_APPS, actions=None):
@@ -49,7 +51,7 @@ def default_role_permissions():
     return {
         "Administrator": [*_perms(), *security_log],
         "Meeting User": [*_perms(apps=["cadence"]).exclude(codename__in=ADMIN_ONLY), *view_core, *documents],
-        "Compliance User": [*_perms(apps=["compliance"]), *view_core, *documents],
+        "Compliance User": [*_perms(apps=["compliance"]).exclude(codename__in=ADMIN_ONLY), *view_core, *documents],
         "Read Only": [*_perms(actions=["view"]).exclude(codename__in={"view_rates", *ADMIN_ONLY})],
     }
 

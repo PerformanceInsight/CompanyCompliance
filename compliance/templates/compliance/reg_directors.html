@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}{% block title %}Directors Register{% endblock %}
+{% block content %}
+{% include "compliance/_reg_head.html" with title="Directors Register" report="directors" sub="directors, alternates, prescribed officers and the company secretary" %}
+<div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Designation</th>{% if can_see_details %}<th>ID or Passport</th>{% endif %}<th>Appointed</th><th>Resolution</th><th></th></tr></thead><tbody>
+{% for e in current %}<tr><td><b>{{ e.party }}</b></td><td>{{ e.get_role_display }}</td><td>{{ e.get_designation_display|default:"–" }}</td>{% if can_see_details %}<td>{{ e.party.id_number|default:"–" }}</td>{% endif %}<td>{{ e.appointed|date:"j M Y" }}{% if e.ceased %}<div class="small muted">until {{ e.ceased|date:"j M Y" }}</div>{% endif %}</td><td>{% if e.resolution %}{{ e.resolution.number|default:"Draft" }}{% else %}–{% endif %}</td>
+<td class="btns">{% if perms.compliance.change_directorentry %}<a class="btn sm ghost" href="{% url 'compliance:director_edit' e.pk %}">Edit</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">Nobody on the register on this date.</td></tr>{% endfor %}</tbody></table></div>
+{% if pending %}<h2>Pending a Resolution</h2><div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>From</th><th>Resolution</th><th></th></tr></thead><tbody>
+{% for e in pending %}<tr><td><b>{{ e.party }}</b></td><td>{{ e.get_role_display }}</td><td>{{ e.appointed|date:"j M Y" }}</td><td><span class="pill soon">{{ e.resolution.get_status_display }}</span> {{ e.resolution.title }}</td><td class="btns">{% if perms.compliance.change_directorentry %}<a class="btn sm ghost" href="{% url 'compliance:director_edit' e.pk %}">Edit</a>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">They go onto the register by themselves once the resolution is signed.</p>{% endif %}
+<p class="small">{% if history %}<a href="?">Hide the history</a>{% else %}<a href="?history=1">Show every entry ever (history)</a>{% endif %}</p>
+{% if history %}<div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Role</th><th>Appointed</th><th>Ceased</th><th>Reason</th></tr></thead><tbody>
+{% for e in everyone %}<tr><td>{{ e.party }}</td><td>{{ e.get_role_display }}</td><td>{{ e.appointed|date:"j M Y" }}</td><td>{{ e.ceased|date:"j M Y"|default:"–" }}</td><td>{{ e.ceased_reason|default:"–" }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if perms.compliance.add_directorentry %}
+<details class="card" style="margin-top:14px"{% if show_form %} open{% endif %}><summary><b>+ Add Entry</b></summary>
+<form method="post" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
+<p class="small muted">The person must be a party first: <a href="{% url 'compliance:party_new' %}?next={{ request.path|urlencode }}">+ New Party</a>.</p>
+<div><button class="btn">Add to the Register</button></div></form></details>{% endif %}
+<p class="small muted">Companies Act s24. Every entry is dated and kept: change the "as at" date to see the register as it stood on any day.</p>
+{% endblock %}
