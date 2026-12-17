@@ -57,6 +57,7 @@
 {% endif %}
 {% if m.live %}
 <script>
+window.recLive = {{ rec.recording|yesno:"true,false" }};
 function openRecorder() {
   /* Open the window empty first: if it is already open (and recording) it must not be reloaded. */
   var w = window.open("", "recorder-{{ m.pk }}", "width=460,height=720");
@@ -67,7 +68,7 @@ function openRecorder() {
 }
 (function () {
   var clk = document.getElementById("clk");
-  if (clk) { var s = +clk.dataset.s, t0 = Date.now(); function tick() { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + " elapsed"; } tick(); setInterval(tick, 15000); }
+  if (clk) { var s = +clk.dataset.s, t0 = Date.now(); var tick = function () { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60, se = e % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + ":" + String(se).padStart(2, "0") + " elapsed"; }; tick(); setInterval(tick, 1000); }
   /* Notes save themselves while you type. */
   var dirty = false;
   document.querySelectorAll("textarea[data-notes]").forEach(function (ta) {
@@ -86,6 +87,7 @@ function openRecorder() {
   /* Is audio arriving? (the recorder window uploads every 5 seconds) */
   {% if m.status == 'in_progress' and m.recording_on %}setInterval(function () {
     fetch("{% url 'cadence:recording_status' m.pk %}", {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      window.recLive = j.recording;
       var pill = document.getElementById("recPill"), btn = document.getElementById("recBtn"), off = document.getElementById("recOff");
       if (pill) pill.style.display = j.recording ? "" : "none";
       if (off) off.style.display = j.recording ? "none" : "";

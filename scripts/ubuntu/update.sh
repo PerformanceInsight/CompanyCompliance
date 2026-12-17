@@ -11,8 +11,13 @@ say() { printf "\n\033[1m==> %s\033[0m\n" "$1"; }
 
 say "Backup before the update"
 sudo -u "$APP_USER" -H "$APP_DIR/scripts/backup.sh"
-say "Getting the latest version"
-git pull --ff-only
+say "Getting the latest version (branch main)"
+git fetch origin
+if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
+  echo "This copy was on branch $(git rev-parse --abbrev-ref HEAD); switching to main."
+  git checkout main 2>/dev/null || git checkout -b main origin/main
+fi
+git pull --ff-only origin main
 .venv/bin/python scripts/env_fixes.py
 say "New Python packages (if any)"
 .venv/bin/pip install -q -r requirements.txt
