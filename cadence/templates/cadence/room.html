@@ -57,6 +57,7 @@
 {% endif %}
 {% if m.live %}
 <script>
+window.recLive = {{ rec.recording|yesno:"true,false" }};
 function openRecorder() {
   /* Open the window empty first: if it is already open (and recording) it must not be reloaded. */
   var w = window.open("", "recorder-{{ m.pk }}", "width=460,height=720");
@@ -86,6 +87,7 @@ function openRecorder() {
   /* Is audio arriving? (the recorder window uploads every 5 seconds) */
   {% if m.status == 'in_progress' and m.recording_on %}setInterval(function () {
     fetch("{% url 'cadence:recording_status' m.pk %}", {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      window.recLive = j.recording;
       var pill = document.getElementById("recPill"), btn = document.getElementById("recBtn"), off = document.getElementById("recOff");
       if (pill) pill.style.display = j.recording ? "" : "none";
       if (off) off.style.display = j.recording ? "none" : "";

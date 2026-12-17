@@ -27,7 +27,7 @@
 {% else %}
 <div class="card" style="margin-top:12px">
   <div id="state" class="big-state">Not recording</div>
-  <div class="small muted" id="detail">{% if can_record %}Allow the microphone, add the online call's audio if there is one, then Start Recording.{% else %}Recording starts once the meeting is in progress (Meeting Starts Now in the room).{% endif %}</div>
+  <div class="small muted" id="detail">{% if can_record %}Click Start Recording (it asks for the microphone). For an online call, first Add Online Call Audio.{% else %}Recording starts once the meeting is in progress (Meeting Starts Now in the room).{% endif %}</div>
 
   <div class="lv"><b>Room microphone</b><span class="bar"><i id="micLevel"></i></span></div>
   <div class="row" style="margin:4px 0 8px"><select id="micPick" aria-label="Microphone" style="flex:1"><option value="">Default microphone</option></select></div>
@@ -35,7 +35,7 @@
   <div class="small muted" id="callName">Not added. For Teams or Zoho Meeting in a browser tab: Add Online Call Audio, pick that tab and tick “Share tab audio”.</div>
 
   <div class="row" style="margin-top:14px">
-    <button class="btn" id="btnMic" type="button">Allow Microphone</button>
+    <button class="btn ghost" id="btnMic" type="button">Test Microphone</button>
     <button class="btn ghost" id="btnCall" type="button" disabled>Add Online Call Audio</button>
   </div>
   <div class="row" style="margin-top:8px">
@@ -69,6 +69,12 @@
     return "";
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia || /^((?!chrome|android|crios|edg).)*safari/i.test(navigator.userAgent) || /firefox/i.test(navigator.userAgent)) $("browserNote").style.display = "";
+  if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    $("state").textContent = "Can't record on this address";
+    $("detail").innerHTML = "<span class='neg'>Browsers only allow the microphone on an <b>https://</b> address. Open the app as https://" + location.hostname + (location.port ? ":" + location.port : "") + " and try again.</span>";
+    ["btnMic", "btnCall", "btnStart"].forEach(function (id) { $(id).disabled = true; });
+    return;
+  }
   if (!window.MediaRecorder) { $("detail").textContent = "This browser can't record. Use Chrome or Edge."; $("btnMic").disabled = true; return; }
   function context() { if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); dest = ctx.createMediaStreamDestination(); } if (ctx.state === "suspended") ctx.resume(); }
   function meter(stream, el) {
@@ -93,9 +99,12 @@
     list.filter(function (d) { return d.kind === "audioinput"; }).forEach(function (d, i) { var o = document.createElement("option"); o.value = d.deviceId; o.textContent = d.label || ("Microphone " + (i + 1)); if (d.deviceId === cur) o.selected = true; pick.appendChild(o); });
   }
   $("btnMic").onclick = async function () {
-    try { await openMic(); $("btnMic").disabled = true; $("btnCall").disabled = !navigator.mediaDevices.getDisplayMedia; $("btnStart").disabled = !{{ can_record|yesno:"true,false" }}; $("detail").textContent = "Microphone ready."; }
-    catch (e) { log("microphone failed:", e.name, e.message); $("detail").textContent = "The microphone was not allowed. Allow it in the browser's address bar and try again."; }
+    try { await openMic(); micReady(); $("detail").textContent = "Microphone ready."; }
+    catch (e) { micFailed(e); }
   };
+  function micReady() { $("btnMic").disabled = true; $("btnCall").disabled = !navigator.mediaDevices.getDisplayMedia; }
+  function micFailed(e) { log("microphone failed:", e.name, e.message); $("detail").innerHTML = "<span class='neg'>The microphone was not allowed. Click the microphone or lock icon in the address bar, allow it, then try again.</span>"; }
+  $("btnStart").disabled = !{{ can_record|yesno:"true,false" }};
   $("micPick").onchange = function () { if (mic) openMic(this.value).catch(function (e) { log("switch failed:", e.message); }); };
   $("btnCall").onclick = async function () {
     try {
@@ -131,6 +140,7 @@
   function setState(on, text) { $("state").textContent = text; $("state").className = "big-state" + (on ? " on" : ""); }
   var clock;
   $("btnStart").onclick = async function () {
+    if (!mic) { try { await openMic(); micReady(); } catch (e) { micFailed(e); return; } }   /* one click: asks for the microphone too */
     context();
     var type = mime();
     var r = await post(URLS.start, new URLSearchParams({mime: type}));
@@ -167,7 +177,7 @@
   setInterval(function () {
     fetch(URLS.status, {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
       if (["closed", "adjourned", "cancelled"].indexOf(j.status) >= 0) { stop("meeting " + j.status); if (!recId) $("btnStart").disabled = true; }
-      else if (j.status === "in_progress" && !recId && mic) $("btnStart").disabled = false;
+      else if (j.status === "in_progress" && !recId) $("btnStart").disabled = false;
     }).catch(function () {});
   }, 10000);
   window.addEventListener("beforeunload", function (e) { if ((recorder && recorder.state === "recording") || pending.size) { e.preventDefault(); e.returnValue = ""; } });
