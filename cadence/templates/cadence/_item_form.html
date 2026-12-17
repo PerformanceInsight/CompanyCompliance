@@ -1,0 +1,29 @@
+<div class="card" id="itemForm" style="margin-top:14px;border-color:var(--accent)">
+  <h3 style="margin-top:0">{% if edit_item %}{% if edit_item.status == 'tabled' %}Confirm and Rate{% else %}Edit{% endif %} {{ edit_item.code }}{% else %}New {{ capture_label }}{% endif %}</h3>
+  <form method="post" action="{% url 'cadence:room_act' m.pk %}" class="form">{% csrf_token %}
+    <input type="hidden" name="act" value="item"><input type="hidden" name="at" value="{{ key }}">
+    {% if edit_item %}<input type="hidden" name="item" value="{{ edit_item.pk }}">{% else %}<input type="hidden" name="kind" value="{{ capture }}"><input type="hidden" name="agenda_item" value="{{ current_item.pk }}">{% endif %}
+    <label>What is it<input name="title" required value="{{ edit_item.title|default:'' }}" autofocus></label>
+    <label>Details<textarea name="description" rows="2">{{ edit_item.description|default:'' }}</textarea></label>
+    {% with k=edit_item.kind|default:capture %}
+    <div class="grid g2" style="gap:10px">
+      <label>Responsible person<select name="responsible"><option value="">–</option>{% for p in people %}<option value="{{ p.pk }}"{% if edit_item.responsible_id == p.pk %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+      {% if k == 'action' or k == 'risk' %}<label>{% if k == 'risk' %}Review date{% else %}Target date{% endif %}<input type="date" name="due_date" value="{{ edit_item.due_date|date:'Y-m-d' }}"></label>{% endif %}
+    </div>
+    {% if k == 'decision' %}<label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-weight:400;color:var(--ink)"><input type="checkbox" name="requires_resolution" value="1"{% if edit_item.requires_resolution %} checked{% endif %}> Requires a resolution (the decision completes once the resolution is signed)</label>{% endif %}
+    {% endwith %}
+    {% if matrix %}<div><div class="small muted" style="font-weight:600;margin-bottom:4px">Impact rating (agreed by the meeting): pick probability and impact</div>
+      <div class="mx" style="grid-template-columns:minmax(80px,auto) repeat({{ matrix.size }},minmax(0,1fr));max-width:520px">
+        <span></span>{% for l in matrix.impact_labels %}<span class="lab c">{{ l }}</span>{% endfor %}
+        {% for label, cells in grid %}<span class="lab">{{ label }}</span>{% for i, score, band in cells %}<label class="cell r-{{ band.tone }}" style="cursor:pointer" title="{{ band.name }}"><input type="radio" name="pi" value="{{ forloop.parentloop.revcounter }},{{ i }}" style="position:absolute;opacity:0"{% if edit_item.rating.probability == forloop.parentloop.revcounter and edit_item.rating.impact == i %} checked{% endif %}>{{ score }}</label>{% endfor %}{% endfor %}
+      </div><input type="hidden" name="probability" id="fP" value="{{ edit_item.rating.probability|default:'' }}"><input type="hidden" name="impact" id="fI" value="{{ edit_item.rating.impact|default:'' }}"></div>{% endif %}
+    <div class="row"><button class="btn">Save</button><a class="btn ghost" href="?at={{ key }}">Cancel</a></div>
+  </form>
+</div>
+<script>
+document.querySelectorAll('#itemForm input[name=pi]').forEach(function (r) {
+  function mark() { document.querySelectorAll('#itemForm .mx label.cell').forEach(function (l) { l.style.outline = l.querySelector("input").checked ? "3px solid var(--ink)" : ""; }); }
+  r.addEventListener("change", function () { var v = r.value.split(","); document.getElementById("fP").value = v[0]; document.getElementById("fI").value = v[1]; mark(); });
+  mark();
+});
+</script>

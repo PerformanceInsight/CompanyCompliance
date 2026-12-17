@@ -1,0 +1,6 @@
+<div class="tbl"><table class="stack"><thead><tr><th>ID</th><th>Item</th><th>Responsible</th><th>Due</th><th>Rating</th><th>Status</th></tr></thead><tbody>
+{% for i in items %}<tr><td><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> <a href="{% url 'cadence:item' i.pk %}">{{ i.code }}</a></td>
+<td>{{ i.title }}{% if from_other %}<div class="small muted">From {{ i.home_meeting }}</div>{% endif %}</td>
+<td>{{ i.responsible|default:"–" }}</td><td>{{ i.due_date|date:"j M Y"|default:"–" }}</td>
+<td>{% include "cadence/_rating.html" with r=i.rating %}</td><td>{{ i.get_status_display }}{% if i.deferred %} · deferred{% endif %}</td></tr>
+{% empty %}<tr><td colspan="6" class="muted">Nothing recorded.</td></tr>{% endfor %}</tbody></table></div>

@@ -1,0 +1,18 @@
+<div class="card">
+  <p class="small muted" style="margin-top:0">Meeting steps come from the {{ m.meeting_type }} type. Opening: {% if m.recording_on %}recording notice, {% endif %}roll call, purpose and objectives{% if m.meeting_type.previous_minutes_step %}, previous minutes{% endif %}.</p>
+  {% if m.purpose %}<h3>Purpose</h3><p>{{ m.purpose|linebreaksbr }}</p>{% endif %}
+  {% if m.objective_list %}<h3>Objectives</h3><ol>{% for o in m.objective_list %}<li>{{ o }}</li>{% endfor %}</ol>{% endif %}
+  {% for key, label, rows in sections %}
+  {% if rows or key == 'general' %}<h3 style="margin-top:14px">{% if key == 'general' %}General{% elif key == 'matters' %}Matters Arising{% else %}{{ label }}{% endif %}</h3>{% endif %}
+  {% if key == 'general' and not rows %}<p class="small muted">Items raised on the day.</p>{% endif %}
+  {% for it in rows %}<div class="li" style="padding:8px 0 8px {% widthratio it.level|add:-1 1 16 %}px">
+    <span class="num muted" style="min-width:44px">{{ it.no }}</span>
+    <div class="main"><b>{{ it.title }}</b>{% if it.source == 'fixed' %} <span class="pill missing">fixed point</span>{% endif %}{% if it.kind == 'resolution' %} <span class="pill info">resolution</span>{% elif it.kind == 'decision' %} <span class="pill info">decision</span>{% endif %}{% if it.deferred %} <span class="pill soon">deferred</span>{% endif %}
+      <div class="m">{% for d in it.docs %}<a class="att" href="{% url 'document' d.pk %}?inline=1" target="_blank">{% include "core/_icon.html" with n="clip" %} {{ d.original_name }}</a> {% endfor %}</div>
+      {% if run and m.status != 'closed' and m.status != 'cancelled' %}<form method="post" enctype="multipart/form-data" action="{% url 'cadence:agenda_attach' m.pk it.pk %}" class="row small" style="margin-top:4px">{% csrf_token %}<input type="file" name="file" required aria-label="Paper for {{ it.title }}"><button class="btn sm ghost">Attach</button></form>{% endif %}
+    </div>
+    <span class="small muted">{{ it.presenter|default:"" }}{% if it.minutes %} · {{ it.minutes }} min{% endif %}</span></div>
+  {% endfor %}
+  {% endfor %}
+  <p class="small muted">Closing: {% if m.meeting_type.next_meeting_step %}next meeting, {% endif %}close meeting. Planned: {{ planned }} of {{ m.booked_minutes }} minutes for the agenda points.</p>
+</div>

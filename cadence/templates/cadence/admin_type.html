@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}{% block title %}{% if t.pk %}{{ t.name }}{% else %}New Meeting Type{% endif %}{% endblock %}
+{% block content %}
+<p class="crumb"><a href="{% url 'meeting_types' %}">Meeting Types</a></p>
+<h1>{% if t.pk %}{{ t.name }}{% else %}New Meeting Type{% endif %}</h1>
+<p class="sub">{{ t.company }}. Meeting steps in every meeting: {% if t.record_default %}recording notice (when recorded), {% endif %}roll call and purpose and objectives (completed in order before the agenda opens), then Agenda, General and Matters Arising, then close.</p>
+<form method="post">{% csrf_token %}{{ form.non_field_errors }}
+<div class="grid g2">{% for title, fields in groups %}<div class="card form"><h3 style="margin:0">{{ title }}</h3>
+  {% for f in fields %}{% if f.field.widget.input_type == 'checkbox' %}<label style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;font-weight:400;color:var(--ink)">{{ f }}<span><b>{{ f.label }}</b>{% if f.help_text %}<br><span class="help">{{ f.help_text }}</span>{% endif %}</span></label>{% else %}{% include "cadence/_field.html" with f=f %}{% endif %}{% endfor %}
+</div>{% endfor %}</div>
+{% if can_change %}<div class="row" style="margin-top:14px"><button class="btn">Save</button><a class="btn ghost" href="{% url 'meeting_types' %}">Cancel</a></div>{% endif %}
+</form>
+{% endblock %}

@@ -1,0 +1,17 @@
+<p class="sub">Attendees table agenda points, proposed decisions, risks, issues and actions before the meeting. The meeting rates risks and decisions, and names owners and dates, the first time it records them.</p>
+{% if tabling_open and mine or tabling_open and run %}
+<details class="card" style="margin-bottom:14px"{% if not tabled_points and not tabled_items %} open{% endif %}><summary><b>Table Something</b> <span class="small muted">open until {{ m.meeting_type.tabling_cutoff_hours }} hours before the meeting</span></summary>
+<form method="post" action="{% url 'cadence:table' m.pk %}" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}
+  {% for f in table_form %}{% include "cadence/_field.html" %}{% endfor %}
+  <div><button class="btn">Table It</button></div></form></details>
+{% elif not tabling_open and not m.finished %}<p class="small muted">Tabling for this meeting has closed.</p>{% endif %}
+<h3>Agenda Points</h3>
+<div class="tbl"><table class="stack"><thead><tr><th>Point</th><th>Tabled By</th><th>Minutes</th><th>Status</th>{% if run %}<th></th>{% endif %}</tr></thead><tbody>
+{% for p in tabled_points %}<tr><td><b>{{ p.title }}</b>{% if p.details %}<div class="small muted">{{ p.details|linebreaksbr }}</div>{% endif %}</td><td>{{ p.proposer }}</td><td>{{ p.minutes|default:"–" }}</td>
+  <td><span class="pill {% if p.status == 'accepted' %}valid{% elif p.status == 'declined' %}expired{% elif p.status == 'moved' %}missing{% else %}soon{% endif %}">{{ p.get_status_display }}</span>{% if p.reason %}<div class="small muted">{{ p.reason }}</div>{% endif %}</td>
+  {% if run %}<td class="btns">{% if p.status == 'tabled' %}<form method="post" action="{% url 'cadence:tabled_decide' m.pk p.pk %}" class="row">{% csrf_token %}{% if m.editable %}<button class="btn sm" name="decision" value="accepted">Accept</button>{% endif %}<button class="btn sm ghost" name="decision" value="moved">Next Meeting</button><input name="reason" placeholder="Reason to decline" style="width:150px" aria-label="Reason to decline"><button class="btn sm danger" name="decision" value="declined">Decline</button></form>{% endif %}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="5" class="muted">No agenda points tabled.</td></tr>{% endfor %}</tbody></table></div>
+<h3 style="margin-top:18px">Decisions, Risks, Issues and Actions</h3>
+<div class="tbl"><table class="stack"><thead><tr><th>Item</th><th>Tabled By</th><th>Agenda Point</th><th>Status</th></tr></thead><tbody>
+{% for i in tabled_items %}<tr><td><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> {{ i.title }}</td><td>{{ i.tabled_by }}</td><td>{{ i.agenda_item|default:"–" }}</td><td>{% if i.status == 'tabled' %}<span class="pill soon">Tabled, not yet rated</span>{% elif i.status == 'dismissed' %}<span class="pill missing">Dismissed</span>{% elif i.deferred %}<span class="pill missing">Deferred</span>{% else %}<span class="pill valid">Taken up by the meeting</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="4" class="muted">Nothing tabled.</td></tr>{% endfor %}</tbody></table></div>

@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}{% block title %}Agenda Version {{ v.number }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a> › <a href="{% url 'cadence:meeting' m.pk %}?tab=versions">{{ m.title }}</a></div>
+<h1>Agenda Version {{ v.number }}</h1>
+<p class="sub">Sent {{ v.sent|date:"j F Y H:i" }}. Read-only: versions are never changed.</p>
+{% if v.changes %}<div class="msg"><b>What changed:</b> {{ v.changes|join:" " }}</div>{% endif %}
+<div class="card">
+  <div class="kv" style="margin-top:0"><div><b>Meeting</b>{{ c.title }}</div><div><b>Venue</b>{{ c.venue }}{% if c.location %}: {{ c.location }}{% endif %}</div><div><b>Booked</b>{{ c.booked_minutes }} min</div><div><b>Chair</b>{{ c.chair|default:"–" }}</div><div><b>Secretary</b>{{ c.secretary|default:"–" }}</div></div>
+  {% if c.purpose %}<h3>Purpose</h3><p>{{ c.purpose|linebreaksbr }}</p>{% endif %}
+  {% if c.objectives %}<h3>Objectives</h3><ol>{% for o in c.objectives %}<li>{{ o }}</li>{% endfor %}</ol>{% endif %}
+  <h3>Agenda</h3>{% for r in c.agenda %}<div class="li" style="padding:7px 0 7px {% widthratio r.level|add:-1 1 16 %}px"><span class="num muted" style="min-width:44px">{{ r.no }}</span><div class="main"><b>{{ r.title }}</b></div><span class="small muted">{{ r.presenter }}{% if r.minutes %} · {{ r.minutes }} min{% endif %}</span></div>{% endfor %}
+  {% if c.matters %}<h3>Matters Arising</h3>{% for r in c.matters %}<div class="li"><span class="num muted" style="min-width:44px">{{ r.no }}</span><div class="main"><b>{{ r.title }}</b></div></div>{% endfor %}{% endif %}
+</div>
+{% endblock %}

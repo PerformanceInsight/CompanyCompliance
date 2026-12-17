@@ -1,0 +1,4 @@
+<tr><td class="num">{{ m.start|date:"D j M Y" }}<div class="small muted">{{ m.start|time:"H:i" }} · {{ m.booked_minutes }} min</div></td>
+<td><a href="{% url 'cadence:meeting' m.pk %}"><b>{{ m.title }}</b></a><div class="small muted">{{ m.meeting_type }}</div></td>
+<td>{{ m.node }}</td><td>{{ m.chair|default:"–" }}</td><td class="num">{{ m.people }}</td>
+<td>{% for k, v in pill.items %}{% if k == m.status %}<span class="pill {{ v }}">{{ m.get_status_display }}</span>{% endif %}{% endfor %}</td></tr>

@@ -18,20 +18,24 @@ def deep_link(account, path):
 
 
 def send(*, account, email, kind, subject, heading, paragraphs, link="", button_text="Open", person=None,
-         greeting="", preheader="", button_url=None):
+         greeting="", preheader="", button_url=None,
+         attachments=(), extra_links=()):
     """Email one person and record it. `link` is a path inside the account (deep-linked), or `button_url` an address
     of its own (e.g. an invitation link). Returns the Notification (status sent or failed; an email that fails is
-    recorded, never raised, so one bad address doesn't stop the rest)."""
+    recorded, never raised, so one bad address doesn't stop the rest). `attachments`: (name, content, mimetype),
+    e.g. a calendar invite; `extra_links`: (text, path) pairs shown under the button (deep-linked)."""
     from records.models import Notification
 
     url = button_url or (deep_link(account, link) if link else "")
     note = Notification.objects.create(person=person, email=email, kind=kind, subject=subject[:250], link=link)
-    context = {"heading": heading, "preheader": preheader or heading, "greeting": greeting,
+    links = [(t, deep_link(account, p)) for t, p in extra_links]
+    context = {"links": links, "heading": heading, "preheader": preheader or heading, "greeting": greeting,
                "paragraphs": paragraphs, "button_url": url, "button_text": button_text,
                "account": account.name if account else ""}
-    text = "\n\n".join([greeting, *paragraphs, f"{button_text}: {url}" if url else ""]).strip()
+    text = "\n\n".join([greeting, *paragraphs, f"{button_text}: {url}" if url else "",
+                         *[f"{t}: {u}" for t, u in links]]).strip()
     try:
-        emails.send(subject, "notification", context, [email], text)
+        emails.send(subject, "notification", context, [email], text, attachments=attachments)
         note.status, note.sent = Notification.SENT, timezone.now()
     except Exception as exc:  # recorded; the caller decides whether to tell anyone
         note.status, note.error = Notification.FAILED, str(exc)[:300]

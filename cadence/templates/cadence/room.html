@@ -1,0 +1,88 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Meeting Room{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a> › <a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div>
+<div class="roomhd"><h1 style="margin:0;flex:1;min-width:220px">{% if m.status == 'closed' %}Meeting Summary{% else %}Meeting Room{% endif %}</h1>
+  {% if m.roll_call_done %}<span class="pill {% if quorum.ok %}valid{% else %}expired{% endif %}">{% if quorum.ok %}Quorum met{% else %}Quorum not met{% endif %}: {{ quorum.text }}</span>{% elif m.status == 'in_progress' %}<span class="pill missing">Quorum: after roll call</span>{% endif %}
+  {% if m.inquorate and not adjourn_rule and m.status == 'in_progress' %}<span class="pill expired">Discussion only: no decisions</span>{% endif %}
+  {% if m.status == 'in_progress' and m.recording_on and m.notice_given %}<span class="rec">Recording</span>{% endif %}
+  {% if m.status == 'in_progress' %}<span class="clock" id="clk" data-s="{{ elapsed }}" title="Time since Meeting Starts Now"></span>{% endif %}
+  {% if m.online_link and m.live %}<a class="btn sm ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Join {% if m.provider == 'microsoft' %}Teams{% elif m.provider == 'zoho' %}Zoho Meeting{% else %}Online{% endif %}</a>{% endif %}
+</div>
+{% if not run and m.live %}<p class="small muted" style="margin-top:-8px">You are following along; the {% if m.secretary %}secretary{% else %}chair{% endif %} runs the room. This page updates by itself.</p>{% endif %}
+
+{% if m.status == 'room_open' %}
+<div class="card" style="max-width:720px"><h2 style="margin-top:0">The Meeting Room Is Open</h2>
+  <p>Opening the room doesn't start the meeting. When everyone is seated and connected, click <b>Meeting Starts Now</b>. Lateness and the meeting's length are measured from that moment.</p>
+  {% if run %}<div class="row"><form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="start"><button class="btn lg">Meeting Starts Now</button></form>
+  {% if m.online_link %}<a class="btn ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Launch the Call</a>{% endif %}</div>
+  {% if m.online_link %}<p class="small muted">The call opens in its own window. The agenda and notes stay here.</p>{% endif %}{% else %}<p class="muted">Waiting for the chair to start the meeting.</p>{% endif %}
+</div>
+{% elif m.status == 'adjourned' %}
+<div class="card" style="max-width:720px"><h2 style="margin-top:0">Meeting Adjourned</h2><p>{{ m.adjourned_reason }}</p><p class="small muted">Under the {{ m.meeting_type }} type's rule no decisions or votes are recorded.</p>
+  <a class="btn ghost" href="{% url 'cadence:meeting' m.pk %}">Back to the Meeting</a></div>
+{% else %}
+<div class="room">
+  <aside class="card" id="treeBox"><button class="btn ghost togm" style="width:100%;justify-content:space-between" type="button" onclick="document.getElementById('treeBox').classList.toggle('open')">{% include "core/_icon.html" with n="menu" %} Steps and Agenda</button>
+  <form method="post" action="{% url 'cadence:room_act' m.pk %}" class="tree">{% csrf_token %}<input type="hidden" name="act" value="go"><input type="hidden" name="at" value="{{ key }}">
+    <div class="sec">Opening</div>
+    {% for s, label, open, done in opening %}<button {% if run %}name="to" value="{{ s }}"{% else %}type="button"{% endif %} class="{% if key == s %}on{% endif %}{% if not open and m.status == 'in_progress' %} lock{% endif %}"{% if not open and m.status == 'in_progress' %} disabled{% endif %}><span>{{ label }}</span>{% if done %}<span class="ok">{% include "core/_icon.html" with n="check" %}</span>{% elif not open and m.status == 'in_progress' %}<span class="ok" style="color:var(--dim)">{% include "core/_icon.html" with n="lock" %}</span>{% endif %}</button>{% endfor %}
+    {% for sec, label, rows in sections %}
+    <div class="sec"><span>{% if sec == 'general' %}General{% elif sec == 'matters' %}Matters Arising{% else %}Agenda{% endif %}</span></div>
+    {% for it in rows %}<button {% if run %}name="to" value="item:{{ it.pk }}"{% else %}type="button"{% endif %} class="l{{ it.level }}{% if current_item and current_item.pk == it.pk %} on{% endif %}{% if not unlocked_items %} lock{% endif %}"{% if not unlocked_items %} disabled{% endif %}><span class="no">{{ it.no }}</span><span>{{ it.title }}</span>{% if it.deferred %}<span class="ok small muted">deferred</span>{% elif it.done %}<span class="ok">{% include "core/_icon.html" with n="check" %}</span>{% endif %}</button>
+    {% empty %}{% if sec == 'general' %}<span class="small muted" style="padding:0 8px">Nothing raised yet.</span>{% elif sec == 'matters' %}<span class="small muted" style="padding:0 8px">Nothing carried over.</span>{% endif %}{% endfor %}
+    {% endfor %}
+    <div class="sec">Closing</div>
+    {% for s, label, open in closing %}<button {% if run %}name="to" value="{{ s }}"{% else %}type="button"{% endif %} class="{% if key == s %}on{% endif %}{% if not open and m.status == 'in_progress' %} lock{% endif %}"{% if not open and m.status == 'in_progress' %} disabled{% endif %}><span>{{ label }}</span>{% if s == 'close' and problems %}<span class="badge">{{ problems|length }}</span>{% elif s == 'next' and m.next_meeting or s == 'next' and m.no_next_reason %}<span class="ok">{% include "core/_icon.html" with n="check" %}</span>{% endif %}</button>{% endfor %}
+  </form>
+  {% if run and m.status == 'in_progress' and unlocked_items %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="act" value="general"><input name="title" placeholder="Raise a General item" aria-label="Item raised on the day" style="flex:1;min-width:0"><button class="btn sm ghost">+ Add</button></form>{% endif %}
+  </aside>
+
+  <section>{% include "cadence/_room_center.html" %}</section>
+
+  <aside class="card linked"><h3 style="margin-top:0">Linked to This Topic</h3>
+    {% if current_item %}<div class="small muted">{{ current_item.no }} {{ current_item.title }}</div>
+      {% if linked %}{% for i in linked %}<div class="it" style="padding:8px"><div class="small"><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> <b>{{ i.title }}</b></div><div class="m">{{ i.code }} · {{ i.responsible|default:"no owner" }}{% if i.due_date %} · {{ i.due_date|date:"j M" }}{% endif %} · {{ i.get_status_display }}</div></div>{% endfor %}
+      {% else %}<p class="small muted">No earlier items on this topic. Items you capture here link to it.</p>{% endif %}
+    {% else %}<p class="small muted">When an agenda point is current, its earlier decisions, actions, risks and issues show here.</p>{% endif %}
+    <h3>This Meeting's Register <span class="small muted">{{ own_items|length }}</span></h3>
+    {% if problems %}<p class="small neg">{{ problems|length }} incomplete.</p>{% endif %}
+    {% for i in own_items %}<div class="small" style="padding:3px 0"><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> {{ i.code }} {{ i.title|truncatechars:48 }}</div>{% empty %}<p class="small muted">Nothing captured yet.</p>{% endfor %}
+    <h3>In the Room</h3>
+    {% for a in attendees %}{% if a.here %}<div class="small">{% if a.key %}<span class="star">★</span> {% endif %}{{ a.person }}{% if a.minutes_late %} <span class="muted">(late {{ a.minutes_late }} min)</span>{% endif %}</div>{% endif %}{% endfor %}
+    {% if not m.roll_call_done %}<p class="small muted">After the roll call.</p>{% endif %}
+  </aside>
+</div>
+{% endif %}
+{% if m.live %}
+<script>
+(function () {
+  var clk = document.getElementById("clk");
+  if (clk) { var s = +clk.dataset.s, t0 = Date.now(); function tick() { var e = s + Math.floor((Date.now() - t0) / 1000), h = Math.floor(e / 3600), mi = Math.floor(e / 60) % 60; clk.textContent = h + ":" + String(mi).padStart(2, "0") + " elapsed"; } tick(); setInterval(tick, 15000); }
+  /* Notes save themselves while you type. */
+  var dirty = false;
+  document.querySelectorAll("textarea[data-notes]").forEach(function (ta) {
+    var timer, status = document.getElementById("notesSaved");
+    ta.addEventListener("input", function () {
+      dirty = true; status.textContent = "Typing…"; clearTimeout(timer);
+      timer = setTimeout(function () {
+        var fd = new FormData(); fd.append("act", "notes"); fd.append("item", ta.dataset.notes); fd.append("notes", ta.value);
+        fd.append("csrfmiddlewaretoken", document.querySelector("[name=csrfmiddlewaretoken]").value);
+        fetch("{% url 'cadence:room_act' m.pk %}", {method: "POST", body: fd, headers: {"x-requested-with": "fetch"}, credentials: "same-origin"})
+          .then(function (r) { return r.json(); }).then(function (j) { dirty = false; status.textContent = "Saved " + j.saved; })
+          .catch(function () { status.textContent = "Not saved: check the connection."; });
+      }, 1200);
+    });
+  });
+  /* Follow the room: reload when it changes, unless you are typing. */
+  var stamp = {{ m.room_stamp }}, status = "{{ m.status }}";
+  setInterval(function () {
+    var a = document.activeElement;
+    if (dirty || (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) || document.getElementById("itemForm")) return;
+    fetch("{% url 'cadence:room_state' m.pk %}", {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.stamp !== stamp || j.status !== status) location.href = "{% url 'cadence:room' m.pk %}{% if run %}?at={{ key }}{% endif %}";
+    }).catch(function () {});
+  }, {% if run %}15000{% else %}5000{% endif %});
+})();
+</script>
+{% endif %}
+{% endblock %}

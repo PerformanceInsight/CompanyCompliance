@@ -78,7 +78,15 @@ def home(request):
     from org.models import OrgNode, Person
 
     person = Person.for_user(request.user)
-    return render(request, "core/home.html", {
+    keys = {m.key for m in modules.for_user(request)}
+    extra = {}
+    if "cadence" in keys:
+        from cadence import home as cadence_home
+        from django.utils import timezone
+
+        extra = {"waiting": cadence_home.waiting_on(request.user, person), "my_items": cadence_home.my_items(person),
+                 "my_meetings": cadence_home.my_meetings(request.user), "today": timezone.localdate()}
+    return render(request, "core/home.html", {**extra,
         "person": person, "modules": modules.for_user(request),
         "companies": OrgNode.companies().count(),
         "setup_needed": request.user.has_perm("org.change_orgnode") and not OrgNode.companies().exists(),

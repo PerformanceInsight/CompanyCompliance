@@ -1,0 +1,110 @@
+{% load pi_text %}
+{% if key == 'notice' %}
+<div class="card"><h2 style="margin-top:0">Recording Notice</h2>
+  <div class="msg warning">Chair, please read: “This meeting is recorded and transcribed for the minutes. The recording is kept for {{ m.node.company|default:m.node }}'s retention period and then deleted.”</div>
+  <div class="msg"><b>Before you start:</b> ask everyone in the room to mute their own laptops and phones on the call, so only the room device picks up sound. Other devices on the call in the same room cause echo.</div>
+  {% if m.notice_given %}<p class="good"><b>{% include "core/_icon.html" with n="check" %} Notice given</b> at {{ m.notice_given|time:"H:i" }}.</p>{% include "cadence/_next.html" %}
+  {% elif run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="notice"><button class="btn">Notice Given</button></form>{% endif %}
+</div>
+
+{% elif key == 'roll' %}
+<div class="card"><div class="between"><h2 style="margin:0">Roll Call</h2>{% if m.roll_call_done %}<span class="pill {% if quorum.ok %}valid{% else %}expired{% endif %}">{{ quorum.text }}</span>{% endif %}</div>
+  <p class="small muted">Everyone needs a status before the meeting moves on. Apologies come from declined invitations. Someone who arrives later: mark them Late and pick how late.</p>
+  {% for a in attendees %}<div class="rc"><div class="who">{% if a.key %}<span class="star" title="Key attendee">★</span> {% endif %}<b>{{ a.person }}</b><div class="small muted">{{ a.person.job_title|default:a.reason }}</div></div>
+    {% if m.roll_call_done or not run %}
+      <span class="pill {% if a.attendance == 'present' %}valid{% elif a.attendance == 'late' %}soon{% elif a.attendance == 'apology' %}missing{% elif a.attendance == 'absent' %}expired{% endif %}">{{ a.get_attendance_display|default:"–" }}{% if a.minutes_late %}, {{ a.minutes_late }} min{% endif %}{% if a.left_at %}, left {{ a.left_at|time:"H:i" }}{% endif %}</span>
+      {% if run and m.status == 'in_progress' and m.roll_call_done %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="at" value="roll"><input type="hidden" name="attendee" value="{{ a.pk }}">
+        {% if a.attendance == 'absent' or a.attendance == 'apology' %}<button class="btn sm ghost" name="act" value="arrived">Arrived Late</button>{% elif a.left_at %}<button class="btn sm ghost" name="act" value="back">Came Back</button>{% else %}<button class="btn sm ghost" name="act" value="left">Left Early</button>{% endif %}</form>{% endif %}
+    {% else %}
+      <form method="post" action="{% url 'cadence:room_act' m.pk %}" class="seg" role="group" aria-label="Status for {{ a.person }}">{% csrf_token %}<input type="hidden" name="act" value="roll"><input type="hidden" name="at" value="roll"><input type="hidden" name="attendee" value="{{ a.pk }}">
+        <button name="status" value="present" class="{% if a.attendance == 'present' %}on{% endif %}">Present</button><button name="status" value="absent" class="abs {% if a.attendance == 'absent' %}on{% endif %}">Absent</button><button name="status" value="apology" class="apo {% if a.attendance == 'apology' %}on{% endif %}">Apology</button>
+        <select name="late" aria-label="Minutes late" onchange="if(this.value){var b=document.createElement('input');b.type='hidden';b.name='status';b.value='late';this.form.appendChild(b);this.form.submit();}" style="border:0;border-left:1px solid var(--line);border-radius:0"><option value="">{% if a.attendance == 'late' %}Late {{ a.minutes_late }}m{% else %}Late…{% endif %}</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option></select></form>
+    {% endif %}</div>{% endfor %}
+  {% if m.roll_call_done %}
+    {% if not quorum.ok and adjourn_rule %}<div class="msg error" style="margin-top:12px"><b>Quorum is not met</b> ({{ quorum.text }}). Under the {{ m.meeting_type }} type's rule the meeting adjourns and no decisions or votes are recorded.</div>
+      {% if run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row">{% csrf_token %}<input type="hidden" name="act" value="adjourn"><input name="reason" value="Quorum was not met: {{ quorum.text }}." style="flex:1;min-width:240px" aria-label="Reason"><button class="btn danger">Adjourn the Meeting</button></form><p class="small muted">Or mark someone who has just arrived, above.</p>{% endif %}
+    {% elif not quorum.ok %}<div class="msg warning" style="margin-top:12px"><b>Quorum is not met</b> ({{ quorum.text }}): discussion only. Decisions can't be recorded until quorum is reached.</div>{% include "cadence/_next.html" %}
+    {% else %}{% include "cadence/_next.html" %}{% endif %}
+  {% elif run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row" style="margin-top:12px">{% csrf_token %}<input type="hidden" name="act" value="roll_done"><button class="btn">Roll Call Complete</button><span class="small muted">{{ attendees|length }} people</span></form>{% endif %}
+</div>
+
+{% elif key == 'purpose' %}
+<div class="card"><h2 style="margin-top:0">Purpose and Objectives</h2><p class="small muted">Read these together before the agenda opens.</p>
+  <h3>Purpose</h3><p>{{ m.purpose|default:"–"|linebreaksbr }}</p>
+  <h3>Objectives</h3>{% if m.objective_list %}<ol>{% for o in m.objective_list %}<li>{{ o }}</li>{% endfor %}</ol>{% else %}<p class="muted">None set.</p>{% endif %}
+  {% if m.purpose_confirmed %}<p class="good"><b>{% include "core/_icon.html" with n="check" %} Confirmed</b>. The agenda is open.</p>{% include "cadence/_next.html" %}
+  {% elif run %}<div class="row"><form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="purpose"><button class="btn">Confirmed</button></form></div>
+    <details style="margin-top:10px"><summary class="small">Edit (the meeting agreed a change)</summary><form method="post" action="{% url 'cadence:room_act' m.pk %}" class="form" style="margin-top:8px">{% csrf_token %}<input type="hidden" name="act" value="purpose"><input type="hidden" name="changed" value="1"><label>Purpose<textarea name="purpose" rows="2">{{ m.purpose }}</textarea></label><label>Objectives (one per line)<textarea name="objectives" rows="4">{{ m.objectives }}</textarea></label><div><button class="btn">Save and Confirm</button></div></form></details>{% endif %}
+</div>
+
+{% elif key == 'previous' %}
+<div class="card"><h2 style="margin-top:0">Previous Minutes</h2>
+  <p><a href="{% url 'cadence:meeting' previous.pk %}">{{ previous.title }}</a>, {{ previous.start|date:"j F Y" }}.</p>
+  {% if m.previous_minutes_noted %}<p class="good"><b>{% include "core/_icon.html" with n="check" %} Noted as a true record</b></p>{% include "cadence/_next.html" %}
+  {% elif run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="previous"><button class="btn">Noted as a True Record</button></form>{% endif %}
+</div>
+
+{% elif key == 'closed_since' %}
+<div class="card"><h2 style="margin-top:0">Closed Since Last Meeting</h2><p class="small muted">Shown once so the meeting can note them, then they drop off.</p>
+  {% for i in closed_since %}<div class="it"><div class="h"><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span><span class="t">{{ i.title }}</span><span class="pill valid">{{ i.get_status_display }}</span></div><div class="m">{{ i.code }} · closed by {{ i.closed_by|default:"–" }} on {{ i.closed_at|date:"j M Y" }}{% if i.progress %} · {{ i.progress }}{% endif %}</div></div>{% endfor %}
+  {% include "cadence/_next.html" %}
+</div>
+
+{% elif key == 'next' %}
+<div class="card"><h2 style="margin-top:0">Next Meeting</h2>
+  {% if m.next_meeting %}<div class="msg success">Set: <a href="{% url 'cadence:meeting' m.next_meeting.pk %}">{{ m.next_meeting.title }}</a>, {{ m.next_meeting.start|date:"l j F Y H:i" }}. It is a draft: the organiser sends its agenda. Unfinished topics and open items carry onto it.</div>{% include "cadence/_next.html" %}
+  {% elif m.no_next_reason %}<div class="msg">No next meeting: {{ m.no_next_reason }}. Open items stay with their owners.</div>{% include "cadence/_next.html" %}
+  {% elif run and m.status == 'in_progress' %}<p class="small muted">Optional. Set the next meeting, or say there is none and go on to Close Meeting.</p>
+    <div class="grid g2"><form method="post" action="{% url 'cadence:room_act' m.pk %}" class="form">{% csrf_token %}<input type="hidden" name="act" value="next_meeting"><h3 style="margin:0">Set the Next Meeting</h3>
+      {% if suggest_next %}<p class="small muted" style="margin:0">Suggested from the {{ m.series.get_recurrence_display|lower }} repeat.</p>{% endif %}
+      <label>Date<input type="date" name="date" required value="{{ suggest_next|date:'Y-m-d' }}"></label><label>Time<input type="time" name="time" required value="{{ m.start|time:'H:i' }}"></label><div><button class="btn">Confirm and Set</button></div></form>
+    <form method="post" action="{% url 'cadence:room_act' m.pk %}" class="form">{% csrf_token %}<input type="hidden" name="act" value="no_next"><h3 style="margin:0">No Next Meeting</h3>
+      <label>Reason<select name="reason"><option>last meeting in the series</option><option>no follow-up needed</option><option>date to be set later</option></select></label><div><button class="btn ghost">Confirm: No Next Meeting</button></div></form></div>
+    <p class="small muted" style="margin-top:12px">Leaving this step without a choice doesn't block closing.</p>{% include "cadence/_next.html" %}
+  {% else %}<p class="muted">Not set.</p>{% endif %}
+</div>
+
+{% elif key == 'close' %}
+<div class="card">
+{% if m.status == 'closed' %}
+  <h2 style="margin-top:0">Meeting Closed</h2>
+  <div class="grid g4" style="margin:12px 0">
+    <div class="card stat"><div class="k">Booked</div><div class="v">{{ m.booked_minutes }} min</div></div>
+    <div class="card stat {% if m.actual_end and m.actual_start %}{% endif %}"><div class="k">Actual</div><div class="v">{{ actual_minutes }} min</div><div class="s">{{ m.actual_start|time:"H:i" }} to {{ m.actual_end|time:"H:i" }}</div></div>
+    <div class="card stat"><div class="k">Man-hours</div><div class="v">{{ man_hours }}</div><div class="s">{{ m.man_minutes }} person-minutes, actual time each</div></div>
+    {% if can_see_rates %}<div class="card stat"><div class="k">Cost (admins only)</div><div class="v">R {{ m.cost|default:"0" }}</div><div class="s">Actual time × each person's rate</div></div>{% endif %}
+  </div>
+  <div class="tbl"><table><thead><tr><th>Person</th><th>Attendance</th><th>Minutes There</th></tr></thead><tbody>{% for a in attendees %}<tr><td>{{ a.person }}</td><td>{{ a.get_attendance_display|default:"–" }}{% if a.minutes_late %}, {{ a.minutes_late }} min late{% endif %}{% if a.left_at %}, left {{ a.left_at|time:"H:i" }}{% endif %}</td><td class="num">{{ a.attended_minutes|default:"0" }}</td></tr>{% endfor %}</tbody></table></div>
+  <h3>Register</h3>{% include "cadence/_register.html" with items=own_items %}
+  <p class="small muted">Minutes, the recording and the transcript follow in the next part of the build.</p>
+{% else %}
+  <h2 style="margin-top:0">Close Meeting</h2><p>Closing records the actual end time{% if m.recording_on %} and stops the recording{% endif %}. It is blocked while any action or risk lacks a responsible person, date or impact rating, or a tabled item hasn't been reviewed. Deferred items are left out.</p>
+  {% if edit_item %}{% include "cadence/_item_form.html" %}{% endif %}
+  {% if problems %}<div class="msg error"><b>{{ problems|length }} item{{ problems|length|pluralize }} to complete before closing</b></div>{% for i, missing in problems %}{% include "cadence/_item_card.html" %}{% endfor %}
+  {% else %}<div class="msg success">Everything captured in this meeting is complete.</div>{% endif %}
+  <p class="small muted">Next meeting: {% if m.next_meeting %}{{ m.next_meeting.start|date:"j F Y H:i" }}{% elif m.no_next_reason %}none ({{ m.no_next_reason }}){% else %}not set (optional){% endif %}.</p>
+  {% if run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" onsubmit="return confirm('Close the meeting now?')">{% csrf_token %}<input type="hidden" name="act" value="close"><button class="btn lg"{% if problems %} disabled{% endif %}>Close Meeting</button></form>{% endif %}
+{% endif %}
+</div>
+
+{% elif current_item %}
+<div class="card">
+  <div class="between"><div><div class="small muted">{% if current_item.section == 'general' %}General{% elif current_item.section == 'matters' %}Matters Arising{% else %}Agenda{% endif %}{% if current_item.source == 'fixed' %} · fixed point{% elif current_item.source == 'carried' and current_item.section == 'agenda' %} · carried over{% elif current_item.source == 'tabled' %} · tabled{% endif %}</div>
+    <h2 style="margin:2px 0 0">{{ current_item.no }} {{ current_item.title }}</h2></div>
+    <div class="small muted">{% if current_item.presenter %}Presenter: {{ current_item.presenter }}{% endif %}{% if current_item.minutes %} · {{ current_item.minutes }} min{% endif %}</div></div>
+  {% if docs %}<div class="row" style="margin-top:10px">{% for d in docs %}<a class="att" href="{% url 'document' d.pk %}?inline=1" target="_blank">{% include "core/_icon.html" with n="clip" %} {{ d.original_name }}</a>{% endfor %}</div>{% endif %}
+  {% if current_item.section == 'general' %}<div class="msg{% if current_item.deferred %} warning{% endif %}" style="margin-top:10px">{% if current_item.deferred %}Deferred: it goes onto the next meeting's agenda.{% else %}Raised on the day.{% endif %}
+    {% if run and m.status == 'in_progress' %}<form class="inline" method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="defer_point"><input type="hidden" name="at" value="{{ key }}"><input type="hidden" name="item" value="{{ current_item.pk }}"><input type="hidden" name="deferred" value="{{ current_item.deferred|yesno:'0,1' }}"><button class="btn sm ghost">{% if current_item.deferred %}Deal With It Now{% else %}Defer to Next Meeting{% endif %}</button></form>{% endif %}</div>{% endif %}
+  {% if current_item.kind == 'resolution' %}<div class="msg" style="margin-top:10px">Resolution point. Record a decision and tick <b>Requires a resolution</b>: it shows “Awaiting resolution” until the resolution is signed.</div>{% endif %}
+  {% if carried_here %}<h3 style="margin-top:14px">Open Items Carried Over</h3>{% for i in carried_here %}{% include "cadence/_item_card.html" %}{% endfor %}{% endif %}
+  <h3 style="margin-top:14px">Notes</h3>
+  {% if run and m.status == 'in_progress' %}
+    <textarea data-notes="{{ current_item.pk }}" id="notesBox" placeholder="Type the discussion points for this item" aria-label="Notes">{{ current_item.notes }}</textarea><div class="small muted" id="notesSaved"></div>
+    <div class="cap">{% for k, l in kinds %}{% if k == 'decision' and m.inquorate %}<span class="btn sm ghost" style="opacity:.5" title="Not quorate: no decisions">+ {{ l }}</span>{% else %}<a class="btn sm ghost" href="?at={{ key }}&capture={{ k }}#itemForm">+ {{ l }}</a>{% endif %}{% endfor %}</div>
+    {% if capture %}{% for k, l in kinds %}{% if k == capture %}{% include "cadence/_item_form.html" with capture_label=l %}{% endif %}{% endfor %}{% elif edit_item %}{% include "cadence/_item_form.html" %}{% endif %}
+    {% for i in here_items %}{% if i.status == 'tabled' %}{% include "cadence/_item_card.html" %}{% endif %}{% endfor %}
+    {% if here_items %}<h3 style="margin-top:14px">Captured on This Point</h3>{% for i in here_items %}{% if i.status != 'tabled' %}{% include "cadence/_item_card.html" %}{% endif %}{% endfor %}{% endif %}
+    {% if next_key %}<form method="post" action="{% url 'cadence:room_act' m.pk %}" class="row" style="margin-top:14px;justify-content:flex-end" onsubmit="this.notes.value=document.getElementById('notesBox').value">{% csrf_token %}<input type="hidden" name="act" value="done_next"><input type="hidden" name="item" value="{{ current_item.pk }}"><input type="hidden" name="notes"><button class="btn">Done: Next</button></form>{% endif %}
+  {% else %}<p>{{ current_item.notes|default:"–"|linebreaksbr }}</p>{% for i in here_items %}{% include "cadence/_item_card.html" %}{% endfor %}{% endif %}
+</div>
+{% endif %}

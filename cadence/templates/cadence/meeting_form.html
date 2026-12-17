@@ -1,0 +1,66 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a>{% if meeting %} › <a href="{% url 'cadence:meeting' meeting.pk %}">{{ meeting.title }}</a>{% endif %} › {% if meeting %}Edit{% else %}New{% endif %}</div>
+<h1>{{ title }}</h1>
+{% if not meeting %}<div class="steps"><span class="now">1. Basics</span><span>2. Agenda</span><span>3. People</span><span>4. Send</span></div>{% endif %}
+{% if meeting and meeting.status == 'sent' %}<div class="msg warning">The agenda has been sent. Changing the date, time or venue tells everyone at once (and moves the calendar invite).</div>{% endif %}
+{% if not types and not meeting %}<div class="msg warning">There are no meeting types for this company yet. An administrator sets them up under <a href="{% url 'meeting_types' %}">Admin › Meeting Types</a>.</div>{% endif %}
+<form method="post">{% csrf_token %}
+{{ form.non_field_errors }}
+<div class="grid g2">
+  <div class="card form">
+    {% include "cadence/_field.html" with f=form.meeting_type %}
+    <div class="msg" id="typeRules" style="margin:0" hidden></div>
+    {% include "cadence/_field.html" with f=form.node %}
+    {% include "cadence/_field.html" with f=form.title %}
+    {% include "cadence/_field.html" with f=form.purpose %}
+    {% include "cadence/_field.html" with f=form.objectives %}
+  </div>
+  <div class="card form">
+    <div class="grid g2" style="gap:10px">{% include "cadence/_field.html" with f=form.date %}{% include "cadence/_field.html" with f=form.time %}</div>
+    <label for="{{ form.slot_minutes.id_for_label }}">{{ form.slot_minutes.label }}{{ form.slot_minutes }}<span class="help" id="booksHelp" data-gap="{{ gap }}">The company's {{ gap }}-minute gap keeps meetings from running back to back.</span></label>
+    {% include "cadence/_field.html" with f=form.recurrence %}
+    {% include "cadence/_field.html" with f=form.venue %}
+    {% include "cadence/_field.html" with f=form.location %}
+    <div id="linkField">{% include "cadence/_field.html" with f=form.online_link %}</div>
+    <label style="display:flex;flex-direction:row;gap:10px;align-items:flex-start;font-weight:400;color:var(--ink)">{{ form.recording_on }}<span><b>Record and transcribe this meeting</b><br><span class="help">{{ form.recording_on.help_text }}</span></span></label>
+  </div>
+  <div class="card form">
+    <h3 style="margin:0">Roles</h3>
+    <div class="grid g2" style="gap:10px">{% include "cadence/_field.html" with f=form.chair %}{% include "cadence/_field.html" with f=form.secretary %}{% include "cadence/_field.html" with f=form.organiser %}{% include "cadence/_field.html" with f=form.owner %}</div>
+    <p class="small muted" style="margin:0">The owner can reopen signed minutes. The secretary takes the minutes and runs the recording. People in a role are invited automatically.</p>
+  </div>
+</div>
+<div class="row" style="margin-top:14px;justify-content:space-between">{% if meeting %}<a class="btn ghost" href="{% url 'cadence:meeting' meeting.pk %}">Cancel</a>{% else %}<a class="btn ghost" href="{% url 'cadence:landing' %}">Cancel</a>{% endif %}
+  {% if not meeting or meeting.editable %}<button class="btn">{% if meeting %}Save{% else %}Save Draft and Go to the Agenda{% endif %}</button>{% endif %}</div>
+</form>
+{{ type_rules|json_script:"typeRulesData" }}
+<script>
+(function () {
+  var rules = JSON.parse(document.getElementById("typeRulesData").textContent);
+  var type = document.getElementById("{{ form.meeting_type.id_for_label }}"), box = document.getElementById("typeRules");
+  var isNew = {{ meeting|yesno:"false,true" }};
+  function show(fill) {
+    var r = rules[type.value]; if (!r) { box.hidden = true; return; }
+    box.hidden = false; box.textContent = r.text;
+    if (fill) {
+      document.getElementById("{{ form.purpose.id_for_label }}").value = r.purpose;
+      document.getElementById("{{ form.objectives.id_for_label }}").value = r.objectives;
+      document.getElementById("{{ form.recording_on.id_for_label }}").checked = r.rec;
+      var slot = document.getElementById("{{ form.slot_minutes.id_for_label }}");
+      if ([].some.call(slot.options, function (o) { return +o.value === r.minutes; })) slot.value = r.minutes;
+      var title = document.getElementById("{{ form.title.id_for_label }}");
+      title.value = type.options[type.selectedIndex].text.replace(/ \(.*\)$/, "") + " Meeting";
+      books();
+    }
+  }
+  if (type) { type.addEventListener("change", function () { show(isNew); }); show(false); }
+  var slot = document.getElementById("{{ form.slot_minutes.id_for_label }}"), help = document.getElementById("booksHelp");
+  function books() { var gap = +help.dataset.gap, s = +slot.value; help.textContent = "Books " + (s > gap ? s - gap : s) + " minutes: the company's " + gap + "-minute gap keeps meetings from running back to back."; }
+  slot.addEventListener("change", books); books();
+  var venue = document.getElementById("{{ form.venue.id_for_label }}"), link = document.getElementById("linkField");
+  function v() { link.hidden = venue.value !== "link"; }
+  venue.addEventListener("change", v); v();
+})();
+</script>
+{% endblock %}

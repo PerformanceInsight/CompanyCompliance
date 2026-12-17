@@ -9,8 +9,8 @@ DEFAULT_COMPANY_GROUPS = [("Board", "The directors of the company.")]
 
 @transaction.atomic
 def create_company(name, user=None, **profile):
-    """A company with its profile (South Africa pack unless told otherwise), the default 5 x 5 impact matrix and a
-    Board group. Refused beyond the licences' company limit (core/licence.py)."""
+    """A company with its profile (South Africa pack unless told otherwise), the default 5 x 5 impact matrix, a
+    Board group and the default meeting types. Refused beyond the licences' company limit (core/licence.py)."""
     node = OrgNode(level=OrgNode.COMPANY, name=name)
     node.full_clean()
     node.save()
@@ -19,6 +19,9 @@ def create_company(name, user=None, **profile):
     matrix.create_default(node, user)
     for group_name, description in DEFAULT_COMPANY_GROUPS:
         PeopleGroup.objects.get_or_create(node=node, name=group_name, defaults={"description": description})
+    from cadence.setup import create_default_types
+
+    create_default_types(node)
     return node
 
 

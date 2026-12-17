@@ -1,0 +1,28 @@
+<div class="grid g2r">
+<div class="card">
+  <h3 style="margin-top:0">Attendees ({{ attendees|length }})</h3>
+  {% for a in attendees %}<div class="rc">
+    {% if run and m.editable and not a.external %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}">{% csrf_token %}<input type="hidden" name="key" value="{{ a.key|yesno:'0,1' }}"><button class="btn sm ghost" title="Key attendee: may take decisions and counts for quorum" aria-pressed="{{ a.key|yesno:'true,false' }}">{% if a.key %}<span class="star">★</span>{% else %}☆{% endif %}</button></form>{% elif a.key %}<span class="star" title="Key attendee">★</span>{% endif %}
+    <div class="who"><b>{{ a.person }}</b><div class="small muted">{{ a.person.job_title|default:a.person.organisation }}{% if a.external %} · external, views and attends only{% endif %}</div></div>
+    {% if run and m.editable %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}" class="row" style="flex:1;min-width:180px">{% csrf_token %}<input name="reason" value="{{ a.reason }}" placeholder="Why are they here?" style="flex:1" aria-label="Why {{ a.person }} is here"><button class="btn sm ghost">Save</button></form>{% else %}<span class="small muted" style="flex:1">{{ a.reason }}</span>{% endif %}
+    <span class="pill {% if a.response == 'accepted' %}valid{% elif a.response == 'declined' %}expired{% elif a.response == 'tentative' %}soon{% else %}missing{% endif %}">{{ a.get_response_display }}</span>
+    {% if a.attendance %}<span class="pill info">{{ a.get_attendance_display }}{% if a.minutes_late %}, {{ a.minutes_late }} min{% endif %}</span>{% endif %}
+    {% if run and m.editable %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}">{% csrf_token %}<input type="hidden" name="remove" value="1"><button class="x" aria-label="Remove {{ a.person }}">×</button></form>{% endif %}
+  </div>{% empty %}<p class="muted">Nobody invited yet.</p>{% endfor %}
+  <p class="small muted" style="margin-bottom:0"><span class="star">★</span> Key attendee (decision authority). Quorum: {{ quorum }}.</p>
+</div>
+{% if run and m.editable %}
+<div class="card">
+  <h3 style="margin-top:0">Invite</h3>
+  <form method="post" action="{% url 'cadence:attendee_add' m.pk %}" class="form">{% csrf_token %}
+    <label>Person{{ add_form.person }}</label>
+    <label>Or a whole group{{ add_form.group }}</label>
+    <label>Why they are here{{ add_form.reason }}<span class="help">Not needed for group members and role holders.</span></label>
+    <label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-weight:400;color:var(--ink)">{{ add_form.key }} Key attendee (may take decisions)</label>
+    <div><button class="btn">Add</button></div>
+  </form>
+  {% if flagged %}<p class="small neg">Above {{ m.meeting_type.notify_over }} attendees.</p>{% endif %}
+  <p class="small muted">More than {{ size_limit }} attendees needs a manager's approval before the agenda goes out.{% if m.status == 'sent' %} New people get the invitation with the next agenda update.{% endif %}</p>
+</div>
+{% endif %}
+</div>

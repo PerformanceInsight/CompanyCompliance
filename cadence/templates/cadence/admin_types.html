@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}{% block title %}Meeting Types{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<p class="sub">Meeting types of {{ company|default:"the company" }}: the rules each kind of meeting follows. Used at any level of the company. Choose another company in the top bar.</p>
+{% include "org/_tabs.html" %}
+<div class="between" style="margin-bottom:10px"><span></span>{% if perms.cadence.add_meetingtype and company %}<a class="btn" href="{% url 'meeting_type_add' %}">+ New Type</a>{% endif %}</div>
+<div class="tbl"><table class="stack"><thead><tr><th>Type</th><th>Body</th><th>Quorum</th><th>If Not Quorate</th><th>Chair Approves Agenda</th><th>Recording</th><th>Active</th></tr></thead><tbody>
+{% for t in rows %}<tr><td><a href="{% url 'meeting_type' t.pk %}"><b>{{ t.name }}</b></a>{% if t.default_group %}<div class="small muted">Invites {{ t.default_group.name }}</div>{% endif %}</td><td>{{ t.get_body_display }}</td><td>{{ t.quorum_text }}</td><td>{{ t.get_inquorate_rule_display }}</td><td>{{ t.chair_approves_agenda|yesno:"Yes,No" }}</td><td>{{ t.record_default|yesno:"On,Off" }} by default</td><td>{{ t.active|yesno:"Yes,No" }}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">No meeting types yet.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">Changes apply to meetings sent from then on: a meeting keeps the rules it was sent with, because quorum and thresholds give minutes their legal standing.</p>
+{% endblock %}

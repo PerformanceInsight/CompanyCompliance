@@ -233,6 +233,13 @@ EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
                  else "django.core.mail.backends.console.EmailBackend")
 # Address people use to open the app, for links in emails
 SITE_URL = env("SITE_URL", "http://localhost:8003")
+# Calendar invites with Teams or Zoho Meeting links (cadence/calendars.py): Performance Insight's own app
+# registrations; each company connects its own Microsoft 365 or Zoho account in Admin › Integrations. The redirect
+# address to register with Microsoft and Zoho is SITE_URL + /integrations/microsoft/callback (or /zoho/callback).
+MICROSOFT_CLIENT_ID = env("MICROSOFT_CLIENT_ID", "")
+MICROSOFT_CLIENT_SECRET = env("MICROSOFT_CLIENT_SECRET", "")
+ZOHO_CLIENT_ID = env("ZOHO_CLIENT_ID", "")
+ZOHO_CLIENT_SECRET = env("ZOHO_CLIENT_SECRET", "")
 # Invitations to new users: the emailed link to set a password works once, for INVITE_DAYS.
 INVITE_DAYS = int(env("INVITE_DAYS", "7"))
 

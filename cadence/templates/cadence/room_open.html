@@ -1,0 +1,8 @@
+{% extends "core/base.html" %}{% block title %}Meeting Room{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:landing' %}">Meetings</a> › <a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div>
+<h1>Meeting Room</h1>
+<div class="card" style="max-width:640px"><p>Open the room when people start arriving. Opening it doesn't start the meeting: the chair clicks <b>Meeting Starts Now</b> when everyone is seated and connected.</p>
+{% if m.agenda_changed %}<div class="msg warning">The agenda changed after it was sent. Send the update from the meeting page first.</div>{% endif %}
+<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="open"><button class="btn lg"{% if m.agenda_changed %} disabled{% endif %}>Open Meeting Room</button></form></div>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}{% block title %}{{ it.code }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'cadence:items' %}">Actions and Risks</a> › {{ it.code }}</div>
+<h1><span class="kind {{ it.kind }}" style="font-size:12px;vertical-align:middle">{{ it.get_kind_display|upper }}</span> {{ it.code }}: {{ it.title }}</h1>
+<div class="grid g2r">
+<div>
+  <div class="card"><div class="kv" style="margin-top:0">
+    <div><b>Status</b>{{ it.get_status_display }}</div><div><b>Responsible</b>{{ it.responsible|default:"–" }}</div>
+    <div><b>{% if it.kind == 'risk' %}Review Date{% else %}Due{% endif %}</b>{{ it.due_date|date:"j F Y"|default:"–" }}</div><div><b>Rating</b>{% include "cadence/_rating.html" with r=it.rating %}</div>
+    <div><b>Home Meeting</b><a href="{% url 'cadence:meeting' it.home_meeting.pk %}">{{ it.home_meeting }}</a></div><div><b>Agenda Point</b>{{ it.agenda_item|default:"–" }}</div>
+    {% if it.tabled_by %}<div><b>Tabled By</b>{{ it.tabled_by }}</div>{% endif %}{% if it.closed_at %}<div><b>Closed</b>{{ it.closed_at|date:"j M Y" }} by {{ it.closed_by|default:"–" }}</div>{% endif %}
+    {% if it.requires_resolution %}<div><b>Resolution</b>Needed</div>{% endif %}
+  </div>{% if it.description %}<p>{{ it.description|linebreaksbr }}</p>{% endif %}{% if it.progress %}<p><b>Latest update:</b> {{ it.progress|linebreaksbr }}</p>{% endif %}</div>
+  {% if can_update %}<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Update</h3><form method="post" class="form" style="max-width:520px">{% csrf_token %}{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}<div><button class="btn">Save</button></div></form>
+    <p class="small muted">Date changes need no approval; every change is kept in the history.</p></div>{% endif %}
+</div>
+<div>
+  <div class="card"><h3 style="margin-top:0">History</h3>{% for ev in history %}<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line)"><b>{{ ev.at|date:"j M Y H:i" }}</b> {{ ev.username|default:"System" }}: {{ ev.get_action_display|lower }}{% for c in ev.changes %} · {{ c.field }}{% if c.before or c.after %}: {{ c.before|default:"–" }} → {{ c.after|default:"–" }}{% endif %}{% endfor %}</div>{% empty %}<p class="small muted">No changes yet.</p>{% endfor %}</div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Shared With</h3>{% for s in shares %}<div class="small">{{ s.series }}</div>{% empty %}<p class="small muted">Only its own meetings.</p>{% endfor %}
+    {% if series %}<form method="post" class="row" style="margin-top:8px">{% csrf_token %}<select name="share" aria-label="Meeting series">{% for s in series %}<option value="{{ s.pk }}">{{ s }}</option>{% endfor %}</select><button class="btn sm ghost">Share</button></form><p class="small muted">It then shows in that series' next meeting too: one record, managed in both.</p>{% endif %}</div>
+</div></div>
+{% endblock %}
