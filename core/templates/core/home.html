@@ -13,11 +13,13 @@
     {% for i in my_items %}<div class="li{% if i.due_date and i.due_date < today %} over{% endif %}"><div class="main"><div class="t"><span class="kind {{ i.kind }}">{{ i.get_kind_display|upper }}</span> {{ i.title }}</div><div class="m">{{ i.code }} · {% if i.due_date %}due {{ i.due_date|date:"j M Y" }}{% else %}no date{% endif %} · {{ i.home_meeting }}</div></div><a class="btn sm ghost" href="{% url 'cadence:item' i.pk %}">Update</a></div>
     {% empty %}<p class="small muted">No open actions or risks for you.</p>{% endfor %}</div>
 </div>
+{% if my_requirements %}<div class="card" style="margin-top:14px"><h3>My Compliance Requirements</h3>
+  {% for r in my_requirements %}<div class="li{% if r.non_compliant %} over{% endif %}"><div class="main"><div class="t">{{ r.name }}</div><div class="m">{{ r.node }} · {% if r.status == 'missing' %}no evidence yet{% elif r.overdue_days %}{{ r.overdue_days }} day{{ r.overdue_days|pluralize }} overdue{% else %}due {{ r.period.due_date|date:"j M Y" }}{% endif %}</div></div><span class="pill {{ r.pill }}">{{ r.status_label }}</span><a class="btn sm ghost" href="{% url 'compliance:requirement' r.pk %}">Open</a></div>{% endfor %}</div>{% endif %}
 {% if my_meetings %}<div class="card" style="margin-top:14px"><h3>My Next Meetings</h3>
   {% for m in my_meetings %}<div class="li"><div class="main"><div class="t"><a href="{% url 'cadence:meeting' m.pk %}">{{ m.title }}</a></div><div class="m">{{ m.start|date:"D j M Y H:i" }} · {{ m.get_status_display }}</div></div>{% if m.live %}<a class="btn sm" href="{% url 'cadence:room' m.pk %}">Meeting Room</a>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if modules %}
 <div class="grid g2" style="margin-top:14px">
-  {% for m in modules %}<a class="card stat" href="{% if m.key == 'cadence' %}{% url 'cadence:landing' %}{% else %}{% url 'compliance:landing' %}{% endif %}"><div class="k">{{ m.name }}</div><div class="s">{% if m.key == 'cadence' %}Meetings, agendas, minutes and resolutions{% else %}Requirements, evidence, registers and packs{% endif %}</div></a>{% endfor %}
+  {% for m in modules %}<a class="card stat" href="{% if m.key == 'cadence' %}{% url 'cadence:landing' %}{% else %}{% url 'compliance:landing' %}{% endif %}"><div class="k">{{ m.name }}</div><div class="s">{% if m.key == 'cadence' %}Meetings, agendas, minutes and resolutions{% elif compliance and compliance.total %}<b class="{% if compliance.non_compliant %}neg{% else %}good{% endif %}">{% if compliance.non_compliant %}{{ compliance.non_compliant }} of {{ compliance.total }} non-compliant{% else %}{{ compliance.total }} of {{ compliance.total }} compliant{% endif %}</b> · {{ compliance.node }}{% else %}Requirements, evidence, registers and packs{% endif %}</div></a>{% endfor %}
 </div>
 {% else %}
 <p class="small muted" style="margin-top:14px">You don't use either module in this account yet. Ask an administrator for access.</p>

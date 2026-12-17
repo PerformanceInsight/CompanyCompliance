@@ -1,0 +1,51 @@
+{% extends "core/base.html" %}{% block title %}{{ req.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › Requirements</div>
+<div class="card"><div class="between"><div><h1 style="margin-bottom:4px">{{ req.name }}</h1>
+  <span class="pill {{ req.pill }}">{{ req.status_label }}</span>{% if req.overdue_days %} <span class="small neg"><b>{{ req.overdue_days }} day{{ req.overdue_days|pluralize }} overdue</b></span>{% elif req.days_left is not None and req.days_left <= 60 %} <span class="small muted">due in {{ req.days_left }} day{{ req.days_left|pluralize }}</span>{% endif %}{% if not req.active %} <span class="pill missing">Inactive</span>{% endif %}</div>
+  {% if can_edit %}<div class="row"><a class="btn ghost" href="{% url 'compliance:requirement_edit' req.pk %}">Edit</a></div>{% endif %}</div>
+  <div class="kv">
+    <div><b>Compliance Type</b>{{ req.compliance_type }}</div><div><b>Level</b>{{ req.node }}</div>
+    <div><b>Responsible</b>{{ req.responsible }}</div>
+    <div><b>Alerts Go To</b>{% for p in recipients %}{{ p }}{% if not forloop.last %}, {% endif %}{% empty %}Nobody with an email{% endfor %}</div>
+    <div><b>Frequency</b>{{ req.get_frequency_display }}</div>
+    <div><b>Next Due</b>{% if period and period.due_date %}{{ period.due_date|date:"j F Y" }}{% elif period %}Ongoing{% else %}Done{% endif %}</div>
+    <div><b>Evidence That Closes It</b>{{ req.get_evidence_kind_display }}{% if req.meeting_type %}: {{ req.meeting_type }}{% endif %}</div>
+    <div><b>Source</b>{% if template %}South Africa pack{% else %}Custom{% endif %}</div>
+  </div>
+  {% if req.description %}<p style="margin-bottom:0">{{ req.description|linebreaksbr }}</p>{% endif %}
+</div>
+
+<div class="grid g2" style="margin-top:14px">
+<div>
+  {% if work and period %}
+  <div class="card"><h3 style="margin-top:0">{% if req.frequency == 'ongoing' %}Keep It Current{% else %}This Period{% endif %}</h3>
+    {% if req.evidence_kind == 'minutes' and req.meeting_type %}<p class="small muted">Signed minutes of a {{ req.meeting_type }} meeting close it by themselves. You can also link them here.</p>{% endif %}
+    <form method="post" enctype="multipart/form-data" class="form">{% csrf_token %}<input type="hidden" name="action" value="upload">
+      <label>Upload evidence{{ upload_form.file }}</label><label>Title<input name="title" maxlength="200" placeholder="Empty = the file name"></label>
+      <div><button class="btn sm ghost">Add Evidence</button></div></form>
+    {% if minutes_choices %}<form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="minutes"><select name="minutes" aria-label="Signed minutes">{% for v in minutes_choices %}<option value="{{ v.pk }}">{{ v.meeting }} (v{{ v.number }}, signed {{ v.signed_at|date:"j M Y" }})</option>{% endfor %}</select><button class="btn sm ghost">Link Signed Minutes</button></form>{% endif %}
+    {% if resolution_choices %}<form method="post" class="row" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="resolution"><select name="resolution" aria-label="Signed resolution">{% for r in resolution_choices %}<option value="{{ r.pk }}">{{ r }}</option>{% endfor %}</select><button class="btn sm ghost">Link Signed Resolution</button></form>{% endif %}
+    {% if req.evidence_kind == 'confirmation' %}<form method="post" class="form" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="action" value="confirm"><label>Confirmation<textarea name="note" rows="2" required placeholder="What was done, and where the proof is kept"></textarea></label><div><button class="btn sm ghost">Add Confirmation</button></div></form>{% endif %}
+    {% if complete_form %}<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+    {% if has_evidence %}<form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="complete">
+      {% for f in complete_form %}{% include "cadence/_field.html" %}{% endfor %}
+      <div><button class="btn">Mark Complete</button></div></form>
+    {% else %}<p class="small muted" style="margin:0">Add the evidence, then Mark Complete. The next due date then follows from the frequency.</p>{% endif %}{% endif %}
+  </div>
+  {% elif not period %}<div class="msg success">Done{% if req.last_period.completed_on %} on {{ req.last_period.completed_on|date:"j F Y" }}{% endif %}. A once-off requirement has no next period.</div>{% endif %}
+
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Evidence History</h3>
+  {% for p in periods %}<div style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="small"><b>{% if p.due_date %}Due {{ p.due_date|date:"j M Y" }}{% else %}Ongoing{% endif %}</b> · {% if p.completed_on %}done {{ p.completed_on|date:"j M Y" }}{% if p.completed_by %} by {{ p.completed_by }}{% endif %}{% else %}open{% endif %}</div>
+    {% for e in p.evidence.all %}<div class="li" style="padding:6px 0"><div class="main"><div class="t">{% if e.document %}<a href="{% url 'document' e.document.pk %}?inline=1" target="_blank">{{ e.document }}</a>{% elif e.minutes %}{% if user_modules.cadence %}<a href="{% url 'cadence:minutes' e.minutes.meeting.pk %}">{{ e.minutes }}</a>{% else %}{{ e.minutes }}{% endif %}{% if e.minutes.pdf %} · <a href="{% url 'document' e.minutes.pdf.pk %}?inline=1" target="_blank">PDF</a>{% endif %}{% elif e.resolution %}{% if user_modules.cadence %}<a href="{% url 'cadence:resolution' e.resolution.pk %}">{{ e.resolution }}</a>{% else %}{{ e.resolution }}{% endif %}{% if e.resolution.pdf %} · <a href="{% url 'document' e.resolution.pdf.pk %}?inline=1" target="_blank">PDF</a>{% endif %}{% else %}{{ e.note|linebreaksbr }}{% endif %}</div>
+      <div class="m">{{ e.get_kind_display }} · {{ e.added_by|default:"System" }}, {{ e.added|date:"j M Y H:i" }}</div></div></div>{% empty %}<p class="small muted" style="margin:4px 0">No evidence.</p>{% endfor %}
+    {% if p.note %}<p class="small muted" style="margin:4px 0">{{ p.note|linebreaksbr }}</p>{% endif %}</div>
+  {% endfor %}</div>
+</div>
+<div>
+  <div class="card"><h3 style="margin-top:0">Alerts</h3>
+    <p class="small">{{ alert_rule }}</p>
+    {% for a in alerts %}<div class="small" style="padding:3px 0">{{ a.sent|date:"j M Y" }}: {% if a.step >= 0 %}{{ a.step }} day{{ a.step|pluralize }} before{% else %}overdue{% endif %} · {{ a.person }}</div>{% empty %}<p class="small muted">None sent for this period yet.</p>{% endfor %}</div>
+  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">History</h3>{% for ev in history %}<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line)"><b>{{ ev.at|date:"j M Y H:i" }}</b> {{ ev.username|default:"System" }}: {{ ev.get_action_display|lower }}{% for c in ev.changes %} · {{ c.field }}{% if c.before or c.after %}: {{ c.before|default:"–" }} → {{ c.after|default:"–" }}{% endif %}{% endfor %}</div>{% empty %}<p class="small muted">No changes yet.</p>{% endfor %}</div>
+</div></div>
+{% endblock %}

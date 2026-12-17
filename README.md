@@ -43,6 +43,19 @@ after the company's retention period (12 months by default, up to 18); the trans
 Closing the meeting starts the draft minutes. The secretary tidies the text, sends them for review, deals with the
 comments; the chair approves and signs; then **Send** emails the signed PDF with the full transcript attached.
 
+## Company compliance
+
+**Compliance** shows the company chosen in the top bar (or one business unit): Compliant or Non-Compliant, "2 of 55
+requirements non-compliant", each business unit, and every requirement with its due date and status. Add your own
+requirements, or start from the South Africa pack under **Admin › Compliance** (annual return, beneficial ownership,
+EMP201, VAT, B-BBEE and more: each opens New Requirement filled in, with a suggested due date to check).
+
+Each requirement has a responsible person, a frequency, a next due (or expiry) date and the evidence that closes
+it. Upload the evidence and click **Mark Complete**: the next due date follows from the frequency. Signed minutes of
+the chosen meeting type (e.g. Board) close a requirement by themselves. Alerts go out at 07:00: 60, 30, 14 and 1 day
+before the due date, then daily once overdue (change the days in **Admin › Rules**), to the responsible person, the
+compliance group of the level and any group named on the requirement.
+
 ## Security
 
 The same as Safety Compliance Insight: lock-out after repeated wrong passwords, sign-out when idle, two-step

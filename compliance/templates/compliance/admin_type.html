@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}{% block title %}Compliance Type{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+{% include "org/_tabs.html" %}
+<div class="card" style="max-width:520px"><h3 style="margin-top:0">{{ t.name }}</h3>
+<form method="post" class="form">{% csrf_token %}{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
+<p class="small muted">An inactive type keeps its requirements but can't be chosen for new ones.</p>
+<div class="row"><button class="btn">Save</button><a class="btn ghost" href="{% url 'compliance_setup' %}">Cancel</a></div></form></div>
+{% endblock %}

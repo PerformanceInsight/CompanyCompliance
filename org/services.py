@@ -22,6 +22,9 @@ def create_company(name, user=None, **profile):
     from cadence.setup import create_default_types
 
     create_default_types(node)
+    from compliance.services import create_default_types as create_compliance_types
+
+    create_compliance_types(node)
     return node
 
 

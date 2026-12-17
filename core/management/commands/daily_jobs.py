@@ -3,7 +3,8 @@
 Per account: refresh the licences (a lapsed licence moves to the free tier even when nobody signs in), delete
 meeting recordings whose retention period is over (the transcript stays with the minutes), and a catch-up pass of
 the transcription worker, and written resolutions (reminders, lapse or issue at the deadline; the worker
-also does this every few minutes). Compliance alerts and overdue actions join here in later phases."""
+also does this every few minutes), and compliance: the day's status per level (snapshots, incidents) and the
+alerts (60, 30, 14 and 1 day before, then daily after the due date; paused while the module is read-only)."""
 from django.core.management.base import BaseCommand
 from django_tenants.utils import tenant_context
 
@@ -11,6 +12,7 @@ from accounts.models import Account
 from core import licence
 from core import modules
 from cadence import recording, resolutions, transcribe
+from compliance import services as compliance
 
 
 class Command(BaseCommand):
@@ -32,5 +34,7 @@ class Command(BaseCommand):
                 deleted = recording.delete_expired()
                 transcribe.run_once()
                 resolutions.daily(account)
-            self.stdout.write(f"{account.name}: licences checked, {deleted} expired recording(s) deleted")
+                alerts = compliance.daily(account)
+            self.stdout.write(f"{account.name}: licences checked, {deleted} expired recording(s) deleted, "
+                              f"{alerts} compliance alert email(s)")
         self.stdout.write(self.style.SUCCESS(f"Daily jobs done for {accounts.count()} account(s)."))

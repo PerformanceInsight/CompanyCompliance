@@ -86,6 +86,12 @@ def home(request):
 
         extra = {"waiting": cadence_home.waiting_on(request.user, person), "my_items": cadence_home.my_items(person),
                  "my_meetings": cadence_home.my_meetings(request.user), "today": timezone.localdate()}
+    if "compliance" in keys:
+        from compliance import services as compliance
+
+        level = request.org_node or OrgNode.companies().first()
+        extra["compliance"] = compliance.rollup(level) if level else None
+        extra["my_requirements"] = compliance.mine_needing_attention(person)
     return render(request, "core/home.html", {**extra,
         "person": person, "modules": modules.for_user(request),
         "companies": OrgNode.companies().count(),
