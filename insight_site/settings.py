@@ -249,6 +249,7 @@ ASSEMBLYAI_BASE_URL = env("ASSEMBLYAI_BASE_URL", "https://api.eu.assemblyai.com"
 ASSEMBLYAI_SPEECH_MODELS = [x.strip() for x in env("ASSEMBLYAI_SPEECH_MODELS", "").split(",") if x.strip()]
 TRANSCRIPT_LANGUAGE = env("TRANSCRIPT_LANGUAGE", "").strip()
 WORKER_SECONDS = int(env("WORKER_SECONDS", "20"))   # how often the worker looks for recordings to transcribe
+SIGN_CHECK_SECONDS = int(env("SIGN_CHECK_SECONDS", "300"))   # how often the worker asks Zoho Sign about a waiting request
 # Invitations to new users: the emailed link to set a password works once, for INVITE_DAYS.
 INVITE_DAYS = int(env("INVITE_DAYS", "7"))
 

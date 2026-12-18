@@ -4,7 +4,7 @@ from django.contrib import admin
 from core.admin_mixins import AccountAdminMixin
 
 from .models import (AgendaItem, Attendee, CalendarConnection, Item, Meeting, MeetingSeries, MeetingType, MinutesVersion,
-                     Recording, Resolution, ResolutionVote)
+                     Recording, Resolution, ResolutionVote, SignRequest)
 
 
 @admin.register(MeetingType)
@@ -49,6 +49,20 @@ class ItemAdmin(AccountAdminMixin, admin.ModelAdmin):
 class CalendarConnectionAdmin(AccountAdminMixin, admin.ModelAdmin):
     list_display = ["company", "provider", "account_email", "connected"]
     exclude = ["token"]
+
+
+@admin.register(SignRequest)
+class SignRequestAdmin(AccountAdminMixin, admin.ModelAdmin):
+    """For support: Zoho Sign requests and where they stand. Never deleted."""
+    list_display = ["kind", "signer_name", "status", "zoho_status", "sent_at", "finished_at", "applied"]
+    list_filter = ["kind", "status"]
+    readonly_fields = [f.name for f in SignRequest._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Recording)

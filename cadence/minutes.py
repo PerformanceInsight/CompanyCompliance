@@ -9,8 +9,10 @@
   for a point. The secretary accepts (a suggestion goes into the text at once) or rejects (with a reason) each
   comment; a decided comment is locked. The secretary changes the text during the review itself (`edit`), marking
   accepted comments done; there is no going back to draft. Points changed in review keep `review_was`.
-- Approve (chair, no open comments and no accepted change still to make): the text is locked. Sign (chair, in the app: name, time and IP; Zoho Sign
-  comes later): the PDF is made and stored as a Document.
+- Approve (chair, no open comments and no accepted change still to make): the text is locked. Sign (chair): in the
+  app (name, time and IP; the PDF is made and stored as a Document) or, when the company's rule asks for an
+  electronic signature and Zoho Sign is connected, through Zoho Sign (cadence/zoho_sign.py: `sign_zoho` keeps Zoho's
+  signed PDF and its completion certificate). One route at a time.
 - Send out: the signed PDF and the full transcript (PDF) go to the attendees by email.
 - Reopen (the meeting's owner, or a company admin) on a signed version: the next version starts as a draft copy;
   the old one is Superseded. Nothing is ever deleted.
@@ -339,6 +341,8 @@ def sign(v, person, ip=None, user=None):
     _need(v, MinutesVersion.APPROVED)
     if v.meeting.chair_id != getattr(person, "pk", None):
         raise ValidationError("Only the chair signs the minutes.")
+    if v.sign_requests.filter(status="sent").exists():
+        raise ValidationError("A Zoho Sign request is waiting for the chair. Cancel it first to sign in the app.")
     v.status, v.signed_by, v.signed_at, v.signed_ip, v.sign_method = (
         MinutesVersion.SIGNED, person, timezone.now(), ip, "in_app")
     pdf = minutes_pdf(v)
@@ -351,6 +355,20 @@ def sign(v, person, ip=None, user=None):
     from compliance.services import minutes_signed
 
     minutes_signed(v, person)   # requirements asking for this meeting type's signed minutes close themselves
+    return v
+
+
+@transaction.atomic
+def sign_zoho(v, req):
+    """The chair signed through Zoho Sign (cadence/zoho_sign.check): Zoho's signed PDF is the minutes PDF."""
+    _need(v, MinutesVersion.APPROVED)
+    v.status, v.signed_by, v.signed_at, v.signed_ip = MinutesVersion.SIGNED, req.signer, req.signed_at, None
+    v.sign_method = "zoho_sign_advanced" if req.advanced else "zoho_sign"
+    v.pdf = req.signed_pdf
+    v.save(update_fields=["status", "signed_by", "signed_at", "signed_ip", "sign_method", "pdf"])
+    from compliance.services import minutes_signed
+
+    minutes_signed(v, req.signer)
     return v
 
 

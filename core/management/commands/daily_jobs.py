@@ -11,7 +11,7 @@ from django_tenants.utils import tenant_context
 from accounts.models import Account
 from core import licence
 from core import modules
-from cadence import recording, resolutions, transcribe
+from cadence import recording, resolutions, transcribe, zoho_sign
 from compliance import services as compliance
 
 
@@ -33,6 +33,7 @@ class Command(BaseCommand):
             with tenant_context(account):
                 deleted = recording.delete_expired()
                 transcribe.run_once()
+                zoho_sign.poll(account, force=True)
                 resolutions.daily(account)
                 alerts = compliance.daily(account)
             self.stdout.write(f"{account.name}: licences checked, {deleted} expired recording(s) deleted, "
