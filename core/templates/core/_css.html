@@ -26,6 +26,11 @@ header .bar{display:flex;align-items:center;gap:10px;min-height:54px;padding:6px
 .brand:hover{text-decoration:none}
 .acct{color:#cfe0ee;background:none;border:1px solid #ffffff40;border-radius:999px;padding:4px 11px;font-size:12px;cursor:pointer;white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis}
 .acct:hover{background:#ffffff1f;color:#fff}
+/* Company picker (left) and Account label (right) each carry a small caption, so the two can't be mixed up. */
+header .cap{display:inline-block;font-size:9.5px;font-weight:650;letter-spacing:.6px;text-transform:uppercase;opacity:.75;margin-right:6px}
+header .lvl .dd{opacity:.7;margin-left:2px}
+.acct-lbl{color:#cfe0ee;font-size:12px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;padding:4px 2px;border-bottom:1px dashed #ffffff40}
+.acct-sw{color:#cfe0ee;font-size:12px;padding:4px 8px;border-radius:6px} .acct-sw:hover{background:#ffffff1f;color:#fff;text-decoration:none}
 header .sp{flex:1}
 header .search{background:#ffffff14;border:1px solid #ffffff30;color:#fff;border-radius:6px;padding:6px 10px;width:220px}
 header .search::placeholder{color:#cfe0eebb}
@@ -55,7 +60,7 @@ nav.bottom{display:none}
   .shell{grid-template-columns:minmax(0,1fr)} nav.side{display:none}
   main{padding:14px 12px 92px}
   header .search,.hide-m,.brand .bt,.menu-t{display:none}
-  .acct{max-width:150px}
+  .acct{max-width:150px} header .lvl .cap{display:none}
   nav.bottom{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);z-index:20;padding-bottom:env(safe-area-inset-bottom)}
   nav.bottom a{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:8px 2px 7px;min-height:54px}
   nav.bottom a.on{color:var(--accent);font-weight:600} nav.bottom a:hover{text-decoration:none}
@@ -239,6 +244,7 @@ textarea{width:100%;min-height:110px;resize:vertical}
 .min-sec p{margin:4px 0}
 .cmt{border-left:3px solid var(--warn);padding:6px 10px;background:var(--warn-bg);border-radius:0 6px 6px 0;margin:8px 0;font-size:13px}
 details.mgr summary{cursor:pointer;font-weight:600;padding:4px 0}
+.asat{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;margin:0} .asat .dt{width:170px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--chip-line);background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
 .chip:hover{background:var(--chip-hover)}

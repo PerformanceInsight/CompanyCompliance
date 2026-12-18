@@ -188,7 +188,9 @@ def _deadline(res):
     return f"{date_format(d, 'l j F Y')} at {d:%H:%M}"
 
 
-def resolution_circulated(account, res, people):
+def resolution_circulated(account, res, people, zoho=False):
+    how = ("Zoho Sign also emails you the document: sign it there to agree or decline it to disagree, or use the "
+           "button below to do it in the app." if zoho else "Open it to read the wording, then agree or disagree and sign.")
     for person in people:
         if not person.email:
             continue
@@ -197,8 +199,7 @@ def resolution_circulated(account, res, people):
                     greeting=f"Good day {person.first_name},",
                     paragraphs=[f"{res.company.name}: {res.title}.",
                                 f"{res.get_kind_display()} resolution, circulated for signature by "
-                                f"{_deadline(res)}.",
-                                "Open it to read the wording, then agree or disagree and sign."],
+                                f"{_deadline(res)}.", how],
                     link=resolution_path(res), button_text="Read and Sign")
 
 

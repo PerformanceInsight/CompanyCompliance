@@ -30,6 +30,7 @@ log = logging.getLogger("core")
 
 MICROSOFT_SCOPES = "offline_access User.Read Calendars.ReadWrite"
 ZOHO_SCOPES = "ZohoCalendar.calendar.READ,ZohoCalendar.event.ALL,ZohoMeeting.meeting.ALL,AaaServer.profile.READ"
+ZOHO_SIGN_SCOPES = "ZohoSign.documents.ALL,ZohoSign.account.READ,AaaServer.profile.READ"
 GRAPH = "https://graph.microsoft.com/v1.0"
 TIMEOUT = 30
 
@@ -87,6 +88,8 @@ def _http(method, url, *, data=None, form=None, headers=None):
 # -- OAuth (connect once per company)
 
 def redirect_uri(provider):
+    """Zoho Sign uses the Zoho address too (one Zoho app, one redirect address; the signed state says which)."""
+    provider = "zoho" if provider == "zoho_sign" else provider
     return f"{settings.SITE_URL.rstrip('/')}/integrations/{provider}/callback"
 
 
@@ -102,7 +105,7 @@ def oauth_url(provider, state):
              "response_mode": "query", "scope": MICROSOFT_SCOPES, "state": state, "prompt": "select_account"}
         return "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize?" + urllib.parse.urlencode(q)
     q = {"client_id": settings.ZOHO_CLIENT_ID, "response_type": "code", "redirect_uri": redirect_uri(provider),
-         "scope": ZOHO_SCOPES, "access_type": "offline", "prompt": "consent", "state": state}
+         "scope": ZOHO_SIGN_SCOPES if provider == "zoho_sign" else ZOHO_SCOPES, "access_type": "offline", "prompt": "consent", "state": state}
     return "https://accounts.zoho.com/oauth/v2/auth?" + urllib.parse.urlencode(q)
 
 

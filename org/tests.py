@@ -348,7 +348,7 @@ class ScreenTests(Base):
         c = self.web()
         self.assertContains(c.get("/meetings/"), '<span class="bt">Cadence Insight</span>', html=True)
         self.assertContains(c.get("/compliance/"), '<span class="bt">Company Compliance Insight</span>', html=True)
-        self.assertContains(c.get("/admin/"), '<span class="bt">Cadence &amp; Compliance Insight</span>', html=True)
+        self.assertContains(c.get("/admin/"), '<span class="bt">Compliance Insight</span>', html=True)
 
     def test_setup_checklist_ticks_itself(self):
         page = self.web().get("/admin/")

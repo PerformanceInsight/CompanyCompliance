@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import connection
+from django.utils import timezone
 from django_tenants.utils import get_tenant_model, schema_context
 from pypdf import PdfReader
 
@@ -179,8 +180,10 @@ class PackTests(RegisterBase):
                                title="letter", node=self.company, attached_to=req)
         req2 = self.req("Other")
         services.add_evidence(req2, self.thandi, document=word)
-        pack = packs.make(self.company, kind=Pack.COMPLIANCE, title="Compliance pack 2026", as_at=date.today(),
-                          period_from=date(2026, 1, 1), sections=[k for k, _, _ in packs.SECTIONS])
+        # as at today: the evidence was added today, and a pack only takes evidence added by its date
+        pack = packs.make(self.company, kind=Pack.COMPLIANCE, title="Compliance pack 2026",
+                          as_at=timezone.localdate(), period_from=date(2026, 1, 1),
+                          sections=[k for k, _, _ in packs.SECTIONS])
         reader = PdfReader(pack.document.file.path)
         self.assertGreater(len(reader.pages), 8)
         self.assertIn("Contents", reader.pages[1].extract_text())
@@ -190,7 +193,7 @@ class PackTests(RegisterBase):
 
     def test_filing_pack_is_a_zip_and_can_run_again(self):
         self.shareholding()
-        pack = packs.make(self.company, kind=Pack.FILING, title="CIPC 2026", as_at=date.today(),
+        pack = packs.make(self.company, kind=Pack.FILING, title="CIPC 2026", as_at=date(2026, 12, 17),
                           period_from=date(2026, 1, 1), sections=packs.DEFAULTS[Pack.FILING], separate_files=True)
         names = zipfile.ZipFile(pack.document.file.path).namelist()
         self.assertEqual(len(names), 3)

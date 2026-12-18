@@ -1,4 +1,4 @@
-# Cadence & Compliance Insight
+# Compliance Insight
 
 One web app, two modules, each with its own licence:
 

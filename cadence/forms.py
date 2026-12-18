@@ -160,4 +160,4 @@ class ItemUpdateForm(forms.Form):
 
 class ConnectionChoice(forms.Form):
     company = LevelChoice(queryset=OrgNode.companies())
-    provider = forms.ChoiceField(choices=CalendarConnection.PROVIDERS)
+    provider = forms.ChoiceField(choices=CalendarConnection.CALENDARS)

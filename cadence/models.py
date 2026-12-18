@@ -551,10 +551,13 @@ class TabledPoint(models.Model):
 
 class CalendarConnection(models.Model):
     """A company's own Microsoft 365 or Zoho account: invites go out from its calendar with the online meeting
-    link. Only the refresh token is kept, encrypted (cadence/calendars.py); never a password."""
+    link; Zoho Sign (its own connection, so a company on Microsoft can still sign with Zoho) sends minutes and
+    resolutions for signature (cadence/zoho_sign.py). Only the refresh token is kept, encrypted
+    (cadence/calendars.py); never a password."""
 
-    MICROSOFT, ZOHO = "microsoft", "zoho"
-    PROVIDERS = [(MICROSOFT, "Microsoft 365"), (ZOHO, "Zoho")]
+    MICROSOFT, ZOHO, ZOHO_SIGN = "microsoft", "zoho", "zoho_sign"
+    PROVIDERS = [(MICROSOFT, "Microsoft 365"), (ZOHO, "Zoho"), (ZOHO_SIGN, "Zoho Sign")]
+    CALENDARS = [(MICROSOFT, "Microsoft 365"), (ZOHO, "Zoho")]
 
     company = models.ForeignKey("org.OrgNode", on_delete=models.CASCADE, related_name="calendar_connections",
                                 limit_choices_to={"level": "company"})
@@ -660,7 +663,7 @@ class MinutesVersion(models.Model):
     signed_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     signed_at = models.DateTimeField(null=True, blank=True)
     signed_ip = models.GenericIPAddressField(null=True, blank=True)
-    sign_method = models.CharField(max_length=20, blank=True, help_text="in_app (Zoho Sign comes later).")
+    sign_method = models.CharField(max_length=20, blank=True, help_text="in_app, zoho_sign or zoho_sign_advanced.")
     pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     sent_out = models.DateTimeField(null=True, blank=True)
     sent_out_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
@@ -771,6 +774,7 @@ class Resolution(models.Model):
     signed_by = models.ForeignKey("org.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     signed_at = models.DateTimeField(null=True, blank=True)
     signed_ip = models.GenericIPAddressField(null=True, blank=True)
+    sign_method = models.CharField(max_length=20, blank=True, help_text="in_app, zoho_sign or zoho_sign_advanced.")
     pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     noted_in = models.ForeignKey(Meeting, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
                                  help_text="Written: the meeting whose minutes noted it.")
@@ -824,3 +828,61 @@ class ResolutionVote(models.Model):
 
     def __str__(self):
         return f"{self.person} on {self.resolution}"
+
+
+class SignRequest(models.Model):
+    """One document sent to one signer through the company's Zoho Sign (cadence/zoho_sign.py): the chair for signed
+    minutes or a resolution passed at a meeting, or one signatory of a written resolution (signing = agree, declining
+    = disagree). Polled by the worker (the office server can't take webhooks). Never deleted: a declined, expired or
+    cancelled request stays as the record and a new one can be sent."""
+
+    MINUTES, RESOLUTION, WRITTEN_VOTE = "minutes", "resolution", "written_vote"
+    KINDS = [(MINUTES, "Minutes"), (RESOLUTION, "Resolution"), (WRITTEN_VOTE, "Written resolution signatory")]
+    SENT, COMPLETED, DECLINED, EXPIRED, RECALLED = "sent", "completed", "declined", "expired", "recalled"
+    STATUSES = [(SENT, "Waiting for signature"), (COMPLETED, "Signed"), (DECLINED, "Declined"),
+                (EXPIRED, "Expired"), (RECALLED, "Cancelled")]
+    OPEN = [SENT]
+
+    kind = models.CharField(max_length=15, choices=KINDS)
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="+")
+    minutes = models.ForeignKey(MinutesVersion, null=True, blank=True, on_delete=models.PROTECT,
+                                related_name="sign_requests")
+    resolution = models.ForeignKey(Resolution, null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="sign_requests")
+    vote = models.ForeignKey(ResolutionVote, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    circulation = models.PositiveSmallIntegerField(default=0)
+    signer = models.ForeignKey("org.Person", on_delete=models.PROTECT, related_name="+")
+    signer_name = models.CharField(max_length=200)
+    signer_email = models.CharField(max_length=254)
+    advanced = models.BooleanField(default=False, help_text="Advanced electronic signature (TrustFactory) only.")
+    request_id = models.CharField(max_length=60, blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=SENT)
+    zoho_status = models.CharField(max_length=30, blank=True)
+    reason = models.CharField(max_length=500, blank=True, help_text="Decline reason or why it was cancelled.")
+    sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="+")
+    sent_at = models.DateTimeField(default=timezone.now)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    signed_at = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=500, blank=True, help_text="Last problem reaching Zoho Sign.")
+    applied = models.BooleanField(default=False, help_text="Its result was used (signed the minutes or resolution, "
+                                                           "or gave the signatory's agree / disagree).")
+    sent_pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="+")
+    signed_pdf = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="+")
+    certificate = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="+")
+
+    class Meta:
+        verbose_name = "signature request"
+        verbose_name_plural = "signature requests"
+        ordering = ["-sent_at"]
+
+    def __str__(self):
+        return f"Zoho Sign request to {self.signer_name} ({self.get_status_display()})"
+
+    @property
+    def open(self):
+        return self.status in self.OPEN

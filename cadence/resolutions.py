@@ -15,7 +15,9 @@
 - Register numbers RES-<year>-<nnn> per company, given in order when a resolution is signed; nothing is deleted
   (withdrawn and failed ones stay in the register without a number).
 - Signed written resolutions are noted in the minutes of the next meeting of that body (`noted_since`).
-- Signing is in the app (name, time, IP), like the minutes; Zoho Sign comes later.
+- Signing is in the app (name, time, IP), like the minutes, or through Zoho Sign when the company's rule asks for an
+  electronic signature and Zoho Sign is connected (cadence/zoho_sign.py): the chair signs a meeting resolution
+  there (`sign_zoho`); for a written one each signatory gets a request (sign = agree, decline = disagree).
 """
 import io
 from datetime import timedelta
@@ -245,7 +247,7 @@ def signatories(res):
 # ---------------------------------------------------------------- written route
 
 @transaction.atomic
-def circulate(res, person, deadline=None, account=None):
+def circulate(res, person, deadline=None, account=None, zoho=False):
     from cadence import mail
 
     if res.route != Resolution.WRITTEN or res.status not in (Resolution.DRAFT, Resolution.LAPSED):
@@ -262,14 +264,15 @@ def circulate(res, person, deadline=None, account=None):
     res.rules = rules_for(res.meeting_type, res.kind)
     res.save()
     if account is not None:
-        mail.resolution_circulated(account, res, [v.person for v in people])
+        mail.resolution_circulated(account, res, [v.person for v in people], zoho=zoho)
     return res
 
 
 @transaction.atomic
-def sign_written(res, person, vote, ip=None, account=None):
-    """A signatory agrees (for) or disagrees (against) and signs in the app. Once given it can't be changed."""
-    from cadence import mail
+def sign_written(res, person, vote, ip=None, account=None, via_zoho=False):
+    """A signatory agrees (for) or disagrees (against) and signs in the app (or in Zoho Sign: `via_zoho`). Once
+    given it can't be changed."""
+    from cadence import mail, zoho_sign
 
     res = Resolution.objects.select_for_update().get(pk=res.pk)
     if not res.open_for_signing:
@@ -283,6 +286,8 @@ def sign_written(res, person, vote, ip=None, account=None):
         raise ValidationError("You have already signed.")
     v.vote, v.signed_at, v.signed_ip, v.recorded_by = vote, timezone.now(), ip, person
     v.save()
+    if not via_zoho:
+        zoho_sign.cancel_written(res, "Signed in the app instead.", vote=v)
     t = tally(res)
     res.result = t
     if res.status == Resolution.CIRCULATING and t["passes"]:
@@ -348,7 +353,18 @@ def sign(res, person, ip=None, user=None):
         raise ValidationError("Only a passed resolution can be signed.")
     if res.meeting is None or res.meeting.chair_id != getattr(person, "pk", None):
         raise ValidationError("The chair of the meeting signs the resolution.")
+    if res.sign_requests.filter(status="sent").exists():
+        raise ValidationError("A Zoho Sign request is waiting for the chair. Cancel it first to sign in the app.")
     return _finalise(res, person, ip, user)
+
+
+@transaction.atomic
+def sign_zoho(res, req):
+    """The chair signed a meeting resolution through Zoho Sign (cadence/zoho_sign.check)."""
+    if res.route != Resolution.MEETING or res.status != Resolution.PASSED:
+        raise ValidationError("Only a passed resolution can be signed.")
+    return _finalise(res, req.signer, None, None, method="zoho_sign_advanced" if req.advanced else "zoho_sign",
+                     when=req.signed_at)
 
 
 @transaction.atomic
@@ -359,14 +375,18 @@ def issue(res, person=None, ip=None, user=None):
     return _finalise(res, person, ip, user)
 
 
-def _finalise(res, person, ip, user):
+def _finalise(res, person, ip, user, method="in_app", when=None):
+    from cadence import zoho_sign
     from records import documents
 
     res = Resolution.objects.select_for_update().get(pk=res.pk)
     OrgNode.objects.select_for_update().get(pk=res.company_id)       # one number at a time per company
-    now = timezone.now()
-    res.number = next_number(res.company, now.year)
+    now = when or timezone.now()
+    res.number = next_number(res.company, timezone.localtime(now).year)
     res.status, res.signed_by, res.signed_at, res.signed_ip = Resolution.SIGNED, person, now, ip
+    res.sign_method = method if res.route == Resolution.MEETING else ""
+    if res.route == Resolution.WRITTEN:
+        zoho_sign.cancel_written(res, "The resolution was issued.")
     res.result = tally(res)
     upload = ContentFile(resolution_pdf(res), name=f"Resolution {res.number} - {res.title}.pdf".replace("/", "-"))
     upload.content_type = "application/pdf"
@@ -388,10 +408,14 @@ def next_number(company, year):
 
 @transaction.atomic
 def withdraw(res, person=None):
+    from cadence import zoho_sign
+
     if res.status in (Resolution.SIGNED, Resolution.WITHDRAWN):
         raise ValidationError("A signed or withdrawn resolution can't be withdrawn.")
     res.status = Resolution.WITHDRAWN
     res.save(update_fields=["status"])
+    for req in zoho_sign.open_requests(res):
+        zoho_sign.cancel(req, "The resolution was withdrawn.")
     if res.decision_id and res.decision.status == Item.AWAITING_RESOLUTION:
         pass   # the decision stays open: the meeting decides what next
     return res
@@ -422,6 +446,8 @@ def daily(account=None, now=None):
         else:
             res.status, res.result = Resolution.LAPSED, tally(res)
             res.save(update_fields=["status", "result"])
+            from cadence import zoho_sign
+            zoho_sign.cancel_written(res, "The deadline passed.")
             if account is not None:
                 mail.resolution_lapsed(account, res)
             done["lapsed"] += 1
@@ -484,20 +510,27 @@ def resolution_pdf(res):
                            f"(of {t['total']}).", st["small"]))
     story.append(Paragraph("Votes and signatures" if res.route == Resolution.WRITTEN else "Votes", st["h3"]))
     labels = dict(ResolutionVote.VOTES)
+    by_zoho = set(res.sign_requests.filter(applied=True, vote__isnull=False).values_list("vote_id", flat=True)) \
+        if res.pk else set()
     for v in current_votes(res):
         when = f", {timezone.localtime(v.signed_at):%d %b %Y %H:%M}" if v.signed_at else ""
         word = {"for": "Agreed", "against": "Disagreed"}.get(v.vote, "Did not sign") \
             if res.route == Resolution.WRITTEN else (labels.get(v.vote) or "Did not vote")
         weight = f" ({_n(v.weight)} votes)" if res.rules.get("vote_basis") == MeetingType.VOTING_RIGHTS else ""
-        sig = " · signed in the app" + (f" from {v.signed_ip}" if v.signed_ip else "") \
-            if res.route == Resolution.WRITTEN and v.signed_at else ""
+        if v.pk in by_zoho:
+            sig = " · signed in Zoho Sign" if v.vote == ResolutionVote.FOR else " · declined in Zoho Sign"
+        else:
+            sig = " · signed in the app" + (f" from {v.signed_ip}" if v.signed_ip else "") \
+                if res.route == Resolution.WRITTEN and v.signed_at else ""
         story.append(Paragraph(f"{_x(v.person.name)}{weight}: {word}{when}{sig}", st["item"]))
     if res.signed_at:
         story.append(Spacer(1, 10))
         if res.route == Resolution.MEETING and res.signed_by:
+            how = {"zoho_sign": "through Zoho Sign (the signed copy and certificate are kept with the resolution)",
+                   "zoho_sign_advanced": "through Zoho Sign with an advanced electronic signature (TrustFactory)"
+                   }.get(res.sign_method, "in-app sign-off" + (f", IP {res.signed_ip}" if res.signed_ip else ""))
             story.append(Paragraph(f"Signed by {_x(res.signed_by.name)} (chair), "
-                                   f"{timezone.localtime(res.signed_at):%d %B %Y at %H:%M}, in-app sign-off"
-                                   + (f", IP {res.signed_ip}" if res.signed_ip else "") + ".", st["p"]))
+                                   f"{timezone.localtime(res.signed_at):%d %B %Y at %H:%M}, {how}.", st["p"]))
         else:
             story.append(Paragraph(f"Issued {timezone.localtime(res.signed_at):%d %B %Y at %H:%M}"
                                    + (f" by {_x(res.signed_by.name)}" if res.signed_by else "") + ".", st["p"]))

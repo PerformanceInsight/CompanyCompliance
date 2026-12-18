@@ -1,6 +1,6 @@
 <div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › Registers</div>
 <div class="between"><div><h1>{{ title }}</h1><p class="sub">{{ company }}{% if sub %} · {{ sub }}{% endif %}. Choose another company in the top bar.</p></div>
-  <form class="row" method="get">{% if tab != 'parties' %}<label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label>{% endif %}
+  <form class="row" method="get">{% if tab != 'parties' %}<label class="small muted asat">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label>{% endif %}
   {% if report %}<a class="btn ghost" href="{% url 'compliance:report_pdf' report %}?at={{ at|date:'Y-m-d' }}" target="_blank">Report (PDF)</a>{% endif %}{{ buttons|default:"" }}</form></div>
 <div class="tabs">
   <a href="{% url 'compliance:directors' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'directors' %}on{% endif %}">Directors</a>

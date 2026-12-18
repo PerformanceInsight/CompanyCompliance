@@ -10,8 +10,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from cadence import access, resolutions
-from cadence.models import MeetingType, Resolution, ResolutionVote
+from cadence import access, resolutions, zoho_sign
+from cadence.minutes_views import _check
+from cadence.models import MeetingType, Resolution, ResolutionVote, SignRequest
 from cadence.views import _errors, module_view
 from org.models import OrgNode, Person
 
@@ -114,6 +115,12 @@ def resolution(request, pk):
         "weighted": res.rules.get("vote_basis") == MeetingType.VOTING_RIGHTS, "vote_choices": ResolutionVote.VOTES[1:],
         "is_chair": m is not None and person is not None and m.chair_id == person.pk,
         "signature_rule": resolutions.signature_rule(res),
+        "zoho": zoho_sign.available(res.company), "zoho_wanted": zoho_sign.wanted(resolutions.signature_rule(res)),
+        "sign_requests": list(res.sign_requests.select_related("certificate", "signed_pdf")),
+        "zoho_by_vote": {q.vote_id: q for q in reversed(list(res.sign_requests.filter(
+            circulation=res.circulation, kind=SignRequest.WRITTEN_VOTE)))},
+        "waiting_zoho": zoho_sign.open_requests(res).filter(kind=SignRequest.RESOLUTION).first(),
+        "open_zoho": zoho_sign.open_requests(res).count(),
         "versions": list(reversed(res.wording_versions)), "next_up": resolutions.signatories(res) if people else []})
 
 
@@ -145,8 +152,16 @@ def resolution_act(request, pk):
             except ValueError:
                 raise ValidationError("Pick the deadline date.")
             deadline = timezone.make_aware(datetime.combine(d, time(17, 0)))
-            resolutions.circulate(res, person, deadline, request.account)
-            messages.success(request, "Circulated: every signatory has been emailed a link to sign.")
+            use_zoho = bool(request.POST.get("zoho")) and zoho_sign.available(res.company)
+            resolutions.circulate(res, person, deadline, request.account, zoho=use_zoho)
+            if use_zoho:
+                sent, problems = zoho_sign.send_written(res, request.user)
+                messages.success(request, f"Circulated: every signatory has been emailed a link, and {len(sent)} "
+                                          f"got a Zoho Sign request.")
+                for p in problems:
+                    messages.error(request, f"No Zoho Sign request for {p}. They can sign in the app.")
+            else:
+                messages.success(request, "Circulated: every signatory has been emailed a link to sign.")
         elif act == "sign_written":
             resolutions.sign_written(res, person, request.POST.get("vote", ""), _ip(request), request.account)
             messages.success(request, "Signed. Thank you.")
@@ -161,6 +176,25 @@ def resolution_act(request, pk):
         elif act == "sign":
             resolutions.sign(res, person, _ip(request), request.user)
             messages.success(request, "Signed. The resolution is numbered and stored in the register.")
+        elif act in ("zoho_send", "zoho_cancel", "zoho_resend"):
+            is_chair = res.meeting is not None and person is not None and res.meeting.chair_id == person.pk
+            if not (resolutions.can_manage(request.user, res) or is_chair):
+                raise PermissionDenied
+            if act == "zoho_send":
+                req = zoho_sign.send_resolution(res, request.user)
+                messages.success(request, f"Sent to Zoho Sign: {req.signer_name} gets an email from Zoho to sign.")
+            elif act == "zoho_resend":
+                sent, problems = zoho_sign.send_written(res, request.user)
+                messages.success(request, f"{len(sent)} Zoho Sign request{'' if len(sent) == 1 else 's'} sent.")
+                for p in problems:
+                    messages.error(request, f"No Zoho Sign request for {p}.")
+            else:
+                req = get_object_or_404(SignRequest, pk=request.POST.get("req"), resolution=res)
+                zoho_sign.cancel(req, "Cancelled by " + str(person or request.user), request.user)
+                messages.success(request, "Zoho Sign request cancelled.")
+        elif act == "zoho_check":
+            for req in zoho_sign.open_requests(res):
+                _check(request, req)
         elif act == "issue":
             res = resolutions.issue(res, person, _ip(request), request.user)
             messages.success(request, f"Issued as {res.number}.")

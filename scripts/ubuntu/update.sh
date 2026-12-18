@@ -1,5 +1,5 @@
 #!/bin/bash
-# Update Cadence & Compliance Insight on the Ubuntu server to the latest version on GitHub.
+# Update Compliance Insight on the Ubuntu server to the latest version on GitHub.
 # Run as yourself (not with sudo) from the app folder:  ./scripts/ubuntu/update.sh
 # It backs up first, then pulls, installs new packages, updates the tables and restarts the app (about a minute).
 set -euo pipefail
