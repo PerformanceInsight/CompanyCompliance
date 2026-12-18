@@ -3,7 +3,7 @@
 <h1>Reports and Packs</h1>
 <p class="sub">{{ company }}. Run any report as PDF as at any date, or build a compliance pack (auditors, banks, investors) or a filing pack (CIPC). Choose another company in the top bar.</p>
 <div class="card"><h3 style="margin-top:0">Report Library</h3>
-<form method="get" class="row" style="margin-bottom:8px"><label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>
+<form method="get" class="row" style="margin-bottom:8px"><label class="small muted asat">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>
 {% for k, t, d in reports %}<div class="li"><div class="main"><div class="t">{{ t }}</div><div class="m">{{ d }}</div></div><a class="btn sm ghost" href="{% url 'compliance:report_pdf' k %}?at={{ at|date:'Y-m-d' }}" target="_blank">PDF</a></div>{% endfor %}
 </div>
 <div class="grid g2r" style="margin-top:14px" id="packs">
