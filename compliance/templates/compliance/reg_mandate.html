@@ -2,7 +2,7 @@
 {% block content %}
 <div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:mandates' %}">Mandates Register</a></div>
 <div class="between"><div><h1>{{ m.name }}</h1><p class="sub">{{ m.get_kind_display }} · {{ m.company }}{% if m.revoked %} · <span class="pill missing">Ended {{ m.revoked|date:"j M Y" }}</span>{% elif m.pending %} · <span class="pill soon">Pending: {{ m.resolution }}</span>{% else %} · <span class="pill valid">In force</span>{% endif %}</p></div>
-  <div class="row"><form method="get"><label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>{% if perms.compliance.change_mandate %}<a class="btn ghost" href="{% url 'compliance:mandate_edit' m.pk %}">Edit</a>{% endif %}</div></div>
+  <div class="row"><form method="get"><label class="small muted asat">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>{% if perms.compliance.change_mandate %}<a class="btn ghost" href="{% url 'compliance:mandate_edit' m.pk %}">Edit</a>{% endif %}</div></div>
 <div class="card"><div class="kv" style="margin-top:0">
   <div><b>Bank or Institution</b>{{ m.institution|default:"–" }}</div>
   <div><b>Account or Reference</b>{% if can_see_details %}{{ m.reference|default:"–" }}{% else %}<span class="muted">Restricted</span>{% endif %}</div>
