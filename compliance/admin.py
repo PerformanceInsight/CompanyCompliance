@@ -4,8 +4,8 @@ from django.contrib import admin
 
 from core.admin_mixins import AccountAdminMixin
 
-from .models import (AlertSent, ComplianceType, DirectorEntry, Evidence, Incident, OwnershipLink, Pack, Party, Period,
-                     Requirement, ShareClass, ShareTransaction, Snapshot)
+from .models import (AlertSent, ComplianceType, DirectorEntry, Evidence, Incident, Mandate, MandateHolder, OwnershipLink,
+                     Pack, Party, Period, Requirement, ShareClass, ShareTransaction, Snapshot)
 
 
 @admin.register(ComplianceType)
@@ -105,3 +105,22 @@ class OwnershipLinkAdmin(AccountAdminMixin, admin.ModelAdmin):
 @admin.register(Pack)
 class PackAdmin(ReadOnly):
     list_display = ["title", "company", "kind", "as_at", "created"]
+
+
+class MandateHolderInline(admin.TabularInline):
+    model = MandateHolder
+    extra = 0
+    fields = ["party", "group", "capacity", "added", "removed", "resolution"]
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(Mandate)
+class MandateAdmin(AccountAdminMixin, admin.ModelAdmin):
+    list_display = ["name", "company", "kind", "granted", "revoked"]
+    list_filter = ["company", "kind"]
+    inlines = [MandateHolderInline]
+
+    def has_delete_permission(self, request, obj=None):
+        return False

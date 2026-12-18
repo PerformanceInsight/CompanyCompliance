@@ -33,9 +33,10 @@
   <nav class="side" id="side" aria-label="Menu">
     <a href="{% url 'home' %}" class="{% if n == 'home' %}on{% endif %}" title="Home">{% include "core/_icon.html" with n="home" %}Home</a>
     {% if user_modules.cadence %}<div class="grp">{{ user_modules.cadence.name }}</div>
-    <a href="{% url 'cadence:landing' %}" class="{% if ns == 'cadence' and n != 'items' and n != 'item' and 'resolution' not in n %}on{% endif %}" title="Meetings">{% include "core/_icon.html" with n="cal" %}Meetings</a>
+    <a href="{% url 'cadence:landing' %}" class="{% if ns == 'cadence' and n != 'items' and n != 'item' and 'resolution' not in n and n != 'insights' and n != 'attendance' %}on{% endif %}" title="Meetings">{% include "core/_icon.html" with n="cal" %}Meetings</a>
     <a href="{% url 'cadence:items' %}" class="{% if ns == 'cadence' and n == 'items' or ns == 'cadence' and n == 'item' %}on{% endif %}" title="Actions and Risks">{% include "core/_icon.html" with n="act" %}Actions &amp; Risks</a>
-    <a href="{% url 'cadence:resolutions' %}" class="{% if ns == 'cadence' and 'resolution' in n %}on{% endif %}" title="Resolutions">{% include "core/_icon.html" with n="check" %}Resolutions</a>{% endif %}
+    <a href="{% url 'cadence:resolutions' %}" class="{% if ns == 'cadence' and 'resolution' in n %}on{% endif %}" title="Resolutions">{% include "core/_icon.html" with n="check" %}Resolutions</a>
+    <a href="{% url 'cadence:insights' %}" class="{% if ns == 'cadence' and n == 'insights' or ns == 'cadence' and n == 'attendance' %}on{% endif %}" title="Insights">{% include "core/_icon.html" with n="chart" %}Insights</a>{% endif %}
     {% if user_modules.compliance %}<div class="grp">{{ user_modules.compliance.name }}</div>
     <a href="{% url 'compliance:landing' %}" class="{% if ns == 'compliance' and not comp_menu %}on{% endif %}" title="Compliance">{% include "core/_icon.html" with n="shield" %}Compliance</a>
     <a href="{% url 'compliance:registers' %}" class="{% if comp_menu == 'registers' %}on{% endif %}" title="Registers">{% include "core/_icon.html" with n="book" %}Registers</a>

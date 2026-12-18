@@ -1,0 +1,28 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Insights{% endblock %}
+{% block content %}
+{% include "cadence/_insight_head.html" %}
+<div class="grid g6" style="margin-bottom:14px">
+  <div class="card stat"><div class="k">Meetings Held</div><div class="v">{{ d.held }}</div><div class="s">{% if d.adjourned %}{{ d.adjourned }} adjourned{% else %}none adjourned{% endif %}{% if d.inquorate %} · {{ d.inquorate }} without quorum{% endif %}</div></div>
+  <div class="card stat"><div class="k">People in Meetings</div><div class="v">{{ d.people }}</div><div class="s">{{ d.people_change|default:"different people present" }}</div></div>
+  <div class="card stat"><div class="k">Meeting Man-Hours</div><div class="v">{{ d.man_hours }}</div><div class="s">{{ d.man_hours_change|default:"time each person was there" }}</div></div>
+  {% if d.rates %}<div class="card stat"><div class="k">Meeting Cost</div><div class="v">{{ d.cost|rand }}</div><div class="s">{{ d.cost_change|default:"actual time × rates" }} · admins only</div></div>{% endif %}
+  <a class="card stat" href="{% url 'cadence:items' %}?show=open"><div class="k">Average Days Open</div><div class="v">{{ d.days_open|default:"–" }}</div><div class="s">{% if d.closed_items %}{{ d.closed_items }} item{{ d.closed_items|pluralize }} closed{% else %}nothing closed yet{% endif %}{% if d.open_items %} · {{ d.open_items }} open, {{ d.open_age }} days old on average{% endif %}</div></a>
+  <a class="card stat {% if d.overdue %}bad{% else %}ok{% endif %}" href="{% url 'cadence:items' %}?show=overdue"><div class="k">Overdue Items</div><div class="v">{{ d.overdue }}</div><div class="s">actions, risks and issues past their date</div></a>
+</div>
+<div class="grid g2" style="margin-bottom:14px">
+  <div class="card"><h3>{% if chart == 'cost' %}Meeting Cost per Month{% else %}Meeting Man-Hours per Month{% endif %}</h3><p class="small muted" style="margin-top:-4px">{{ d.period.label }}, meetings held. Hover a bar for the figure.</p>
+    {% if chart == 'cost' %}{% include "core/_bars.html" with rows=d.months v="cost" h="h" fmt="rand" unit="Cost" extra="meetings" extra_label="meetings" title="Meeting cost per month" %}{% else %}{% include "core/_bars.html" with rows=d.months v="man_hours" h="h" unit="Man-hours" extra="meetings" extra_label="meetings" title="Meeting man-hours per month" %}{% endif %}</div>
+  <div class="card"><h3>Average Days Open per Month</h3><p class="small muted" style="margin-top:-4px">Actions, risks and issues closed that month: days from being recorded to being closed.</p>
+    {% include "core/_bars.html" with rows=d.months v="days_open" h="h_days" unit="Days" extra="closed_items" extra_label="closed" title="Average days open per month" %}</div>
+</div>
+<div class="grid g2">
+  <div class="card"><h3>By Meeting Type</h3>
+    <div class="tbl"><table class="stack"><thead><tr><th>Meeting Type</th><th>Meetings</th>{% if d.rates %}<th>Cost per Meeting</th>{% endif %}<th>Avg People</th><th>Avg Man-Hours</th><th>Actual vs Planned</th></tr></thead><tbody>
+    {% for r in d.by_type %}<tr><td><a href="?type={{ r.type.pk }}&period={{ period_key }}">{{ r.type.name }}</a></td><td class="num">{{ r.meetings }}</td>{% if d.rates %}<td class="num">{{ r.cost_per_meeting|rand }}</td>{% endif %}<td class="num">{{ r.avg_people }}</td><td class="num">{{ r.avg_man_hours }}</td><td class="{% if r.overrun > 0 %}neg{% endif %}">{{ r.overrun_text }}</td></tr>
+    {% empty %}<tr><td colspan="6" class="muted">No meetings closed in this period.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card"><h3>Biggest Levers</h3><p class="small muted" style="margin-top:-4px">Where meeting time or cost can come down most.</p>
+    <div class="list">{% for l in d.levers %}<div class="li"><div class="main"><div class="t">{% if l.meeting %}<a href="{% url 'cadence:meeting' l.meeting.pk %}">{{ l.title }}</a>{% else %}{{ l.title }}{% endif %}</div><div class="m">{{ l.text }}</div></div></div>
+    {% empty %}<p class="small muted">Nothing stands out: meetings keep to time and size.</p>{% endfor %}</div></div>
+</div>
+<p class="small muted" style="margin-top:12px">Only meetings you may see are counted. Man-hours and cost come from the actual time each person was in the meeting (roll call and the close){% if d.rates %}; cost uses each person's rate when the meeting closed{% endif %}.</p>
+{% endblock %}

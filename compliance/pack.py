@@ -54,6 +54,11 @@ ZA = [
              report="securities",
              description="Keep the securities (share) register of every issue and transfer of shares (Companies "
                          "Act s50). Evidence: the register report, made from Registers › Shareholders and Shares."),
+    Template("za_mandates_register", "Mandates Register Up to Date", "Governance", "ongoing", evidence="report",
+             report="mandates",
+             description="Keep a record of who may sign for and bind the company: bank mandates, delegations of "
+                         "authority and powers of attorney. Evidence: the register report, made from Registers › "
+                         "Mandates."),
     Template("za_information_officer", "Information Officer Registered (POPIA)", "Legal", "ongoing",
              description="Register the information officer, and any deputies, with the Information Regulator "
                          "(POPIA s55). Evidence: the registration confirmation."),

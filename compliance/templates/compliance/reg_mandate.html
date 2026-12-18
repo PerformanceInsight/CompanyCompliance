@@ -1,0 +1,33 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}{{ m.name }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:mandates' %}">Mandates Register</a></div>
+<div class="between"><div><h1>{{ m.name }}</h1><p class="sub">{{ m.get_kind_display }} · {{ m.company }}{% if m.revoked %} · <span class="pill missing">Ended {{ m.revoked|date:"j M Y" }}</span>{% elif m.pending %} · <span class="pill soon">Pending: {{ m.resolution }}</span>{% else %} · <span class="pill valid">In force</span>{% endif %}</p></div>
+  <div class="row"><form method="get"><label class="small muted">As at <input type="date" name="at" value="{{ at|date:'Y-m-d' }}" onchange="this.form.submit()"></label></form>{% if perms.compliance.change_mandate %}<a class="btn ghost" href="{% url 'compliance:mandate_edit' m.pk %}">Edit</a>{% endif %}</div></div>
+<div class="card"><div class="kv" style="margin-top:0">
+  <div><b>Bank or Institution</b>{{ m.institution|default:"–" }}</div>
+  <div><b>Account or Reference</b>{% if can_see_details %}{{ m.reference|default:"–" }}{% else %}<span class="muted">Restricted</span>{% endif %}</div>
+  <div><b>Limit</b>{% if m.limit is not None %}{{ m.limit|rand }}{% else %}No limit{% endif %}</div>
+  <div><b>Who Must Sign</b>{{ m.get_rule_display }}{% if m.rule_note %}<div class="small muted">{{ m.rule_note }}</div>{% endif %}</div>
+  <div><b>In Force From</b>{{ m.granted|date:"j M Y" }}{% if m.revoked %} to {{ m.revoked|date:"j M Y" }}{% endif %}</div>
+  <div><b>Resolution</b>{% if m.resolution %}<a href="{% url 'cadence:resolution' m.resolution.pk %}">{{ m.resolution.number|default:m.resolution.title }}</a>{% else %}–{% endif %}</div>
+  </div>{% if m.scope %}<p style="margin:12px 0 0"><b class="small muted">What It Covers</b><br>{{ m.scope|linebreaksbr }}</p>{% endif %}{% if m.ended_reason %}<p class="small muted">Ended: {{ m.ended_reason }}</p>{% endif %}</div>
+<h2>Holders</h2>
+<div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Group</th><th>Capacity</th><th>From</th><th>Until</th><th>On {{ at|date:"j M Y" }}</th><th></th></tr></thead><tbody>
+{% for h in holders %}<tr class="{% if not h.on %}dim{% endif %}"><td><b>{{ h.party }}</b></td><td>{{ h.group|default:"–" }}</td><td>{{ h.capacity|default:"–" }}</td><td>{{ h.added|date:"j M Y" }}</td><td>{{ h.removed|date:"j M Y"|default:"–" }}</td>
+<td>{% if h.on %}<span class="pill valid">May sign</span>{% elif h.pending %}<span class="pill soon">Pending resolution</span>{% else %}<span class="pill missing">No</span>{% endif %}</td>
+<td class="btns">{% if perms.compliance.change_mandateholder %}<a class="btn sm ghost" href="{% url 'compliance:holder_edit' h.pk %}">Edit</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">Nobody yet.</td></tr>{% endfor %}</tbody></table></div>
+{% if not m.revoked %}
+{% if perms.compliance.add_mandateholder %}<details class="card" style="margin-top:14px"{% if show_form %} open{% endif %}><summary><b>+ Add Holder</b></summary>
+<form method="post" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}<input type="hidden" name="form" value="holder">{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
+<p class="small muted">The person must be a party first: <a href="{% url 'compliance:party_new' %}?next={{ request.path|urlencode }}">+ New Party</a>.</p>
+<div><button class="btn">Add Holder</button></div></form></details>{% endif %}
+{% if perms.compliance.change_mandate %}<details class="card" style="margin-top:14px"><summary><b>End Mandate</b></summary>
+<form method="post" class="form" style="max-width:420px;margin-top:10px">{% csrf_token %}<input type="hidden" name="form" value="end">
+<label>Ended on<input type="date" name="revoked" value="{{ today|date:'Y-m-d' }}" required></label>
+<label>Reason<input name="reason" maxlength="200" placeholder="Account closed, replaced by a new mandate ..."></label>
+<p class="small muted">Everyone still on it comes off on that day. Nothing is deleted.</p>
+<div><button class="btn danger">End Mandate</button></div></form></details>{% endif %}
+{% endif %}
+{% endblock %}

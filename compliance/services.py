@@ -449,3 +449,69 @@ def daily(account, day=None):
 def upcoming(rows, days, day=None):
     day = day or today()
     return [r for r in rows if r.period and r.period.due_date and 0 <= (r.period.due_date - day).days <= days]
+
+
+# ---------------------------------------------------------------- dashboard (design: compliance metrics)
+
+def _incident_days(incident, day):
+    """The days a level was non-compliant during an incident: from its start up to (not including) the day it was
+    compliant again, or up to today; at least its first day (the same count as Incident.days)."""
+    from datetime import timedelta
+
+    end = incident.end or day
+    if end <= incident.start:
+        return [incident.start]
+    return [incident.start + timedelta(days=i) for i in range((end - incident.start).days)]
+
+
+def runs(node, day=None):
+    """Compliant runs, oldest first: [{"start", "end" (None = still running), "days"}]. A run starts when the history
+    starts (first snapshot) or an incident ends, and lasts until the next incident starts."""
+    day = day or today()
+    first = Snapshot.objects.filter(node=node).order_by("date").first()
+    incs = list(Incident.objects.filter(node=node).order_by("start", "id"))
+    starts = [first.date] if first else []
+    if incs and starts and incs[0].start <= starts[0]:
+        starts = []
+    out = []
+    begin = starts[0] if starts else None
+    for inc in incs:
+        if begin is not None and inc.start > begin:
+            out.append({"start": begin, "end": inc.start, "days": (inc.start - begin).days})
+        begin = inc.end
+    if begin is not None and (not incs or incs[-1].end is not None):
+        out.append({"start": begin, "end": None, "days": (day - begin).days})
+    return out
+
+
+def dashboard(node, since, day=None):
+    """Compliance metrics for a level since a day: incidents (with the items each held), days non-compliant per
+    month, average days to get compliant again, compliant runs and the longest one."""
+    day = day or today()
+    incs = list(incidents(node, since))
+    months = []
+    m = since.replace(day=1)
+    while m <= day:
+        months.append(m)
+        m = pack.add_months(m, 1)
+    per_month = {mm: {"label": mm.strftime("%b"), "month": mm, "days": 0, "incidents": 0} for mm in months}
+    total = 0
+    for inc in incs:
+        for d in _incident_days(inc, day):
+            if since <= d <= day:
+                per_month[d.replace(day=1)]["days"] += 1
+                total += 1
+        if inc.start >= since and inc.start.replace(day=1) in per_month:
+            per_month[inc.start.replace(day=1)]["incidents"] += 1
+        inc.item_count = len(inc.requirements.all())
+    rows = list(per_month.values())
+    top = max([r["days"] for r in rows] + [0])
+    for r in rows:
+        r["h"] = round(r["days"] / top * 100) if top else 0
+    closed = [i for i in incs if i.end is not None]
+    all_runs = runs(node, day)
+    return {"incidents": incs, "incident_count": len(incs), "days_non_compliant": total, "months": rows,
+            "avg_days_to_resolve": round(sum(i.days(day) for i in closed) / len(closed), 1) if closed else None,
+            "runs": all_runs[-5:], "longest": max([r["days"] for r in all_runs] + [0]),
+            "current_run": all_runs[-1] if all_runs and all_runs[-1]["end"] is None else None,
+            "ongoing": next((i for i in incs if i.end is None), None)}

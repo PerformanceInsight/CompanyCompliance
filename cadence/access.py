@@ -77,3 +77,21 @@ def can_update_item(user, item):
     if person is not None and item.responsible_id == person.pk:
         return True
     return can_run(user, item.home_meeting)
+
+
+def is_manager(user):
+    """Sees the manager figures (Home manager view, attendance and punctuality): a manager or company admin at some
+    level, anyone with cadence.view_all_meetings, system administrators."""
+    if user.is_superuser or user.has_perm("cadence.view_all_meetings"):
+        return True
+    person = person_of(user)
+    return person is not None and person.role_assignments.filter(
+        role__in=[RoleAssignment.MANAGER, RoleAssignment.COMPANY_ADMIN]).exists()
+
+
+def managed_nodes(user):
+    """The levels whose manager figures this user may see (every level for system administrators and
+    cadence.view_all_meetings)."""
+    if user.is_superuser or user.has_perm("cadence.view_all_meetings"):
+        return OrgNode.objects.filter(active=True)
+    return _role_nodes(person_of(user), [RoleAssignment.MANAGER, RoleAssignment.COMPANY_ADMIN]).filter(active=True)
