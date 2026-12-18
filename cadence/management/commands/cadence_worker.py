@@ -1,7 +1,8 @@
 """The always-on worker (design: "a small always-on worker for transcription"): systemd service pi-company-worker on
 Ubuntu, started by start.sh on a Mac. Every WORKER_SECONDS it goes through the active accounts: joins recordings
 whose browser went away, sends saved recordings to the transcription service, collects finished transcripts and
-deletes the copies there; written resolutions reach their deadline here too. `--once` does one pass (the daily jobs use it as a catch-up)."""
+deletes the copies there; written resolutions reach their deadline here too, and Zoho Sign requests are checked
+(every SIGN_CHECK_SECONDS; the office server can't take Zoho's webhooks). `--once` does one pass (the daily jobs use it as a catch-up)."""
 import logging
 import time
 
@@ -11,7 +12,7 @@ from django.db import close_old_connections
 from django_tenants.utils import tenant_context
 
 from accounts.models import Account
-from cadence import resolutions, transcribe
+from cadence import resolutions, transcribe, zoho_sign
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +23,7 @@ def one_pass(stdout=None):
         try:
             with tenant_context(account):
                 results[account.schema_name] = transcribe.run_once()
+                zoho_sign.poll(account)        # signed or declined in Zoho Sign: before the deadline check
                 resolutions.daily(account)     # written resolutions: reminders, lapse or issue at the deadline
         except Exception:   # one account's problem must not stop the others
             log.exception("Worker pass failed for %s", account.schema_name)

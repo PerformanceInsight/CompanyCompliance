@@ -17,8 +17,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from cadence import access, minutes, recording, transcribe
-from cadence.models import Meeting, MinutesComment, MinutesVersion, Recording
+from cadence import access, minutes, recording, transcribe, zoho_sign
+from cadence.calendars import CalendarError
+from cadence.models import Meeting, MinutesComment, MinutesVersion, Recording, SignRequest
 from cadence.views import _errors, get_meeting, module_view
 
 
@@ -227,6 +228,9 @@ def minutes_page(request, pk):
         "can_comment": minutes.can_comment(request.user, v), "can_reopen": minutes.can_reopen(request.user, v),
         "versions": m.minutes_versions.all(), "transcript": transcribe.lines(m), "t_state": transcribe.state(m),
         "recipients": minutes.recipients(m), "signature_rule": minutes.signature_rule(m),
+        "zoho": zoho_sign.available(m.node.company), "zoho_wanted": zoho_sign.wanted(minutes.signature_rule(m)),
+        "sign_requests": v.sign_requests.select_related("certificate", "signed_pdf"),
+        "waiting_zoho": zoho_sign.open_requests(v).first(),
         "reviewers": minutes.reviewers(m), "comments_all": minutes.comments_visible_to_all(m),
     })
 
@@ -278,6 +282,20 @@ def minutes_act(request, pk, number):
         elif act == "sign":
             minutes.sign(v, person, ip=_ip(request), user=request.user)
             messages.success(request, "Signed. The PDF is stored; send the minutes out when ready.")
+        elif act in ("zoho_send", "zoho_cancel"):
+            if not (run or (person is not None and m.chair_id == person.pk)):
+                raise PermissionDenied
+            if act == "zoho_send":
+                req = zoho_sign.send_minutes(v, request.user)
+                messages.success(request, f"Sent to Zoho Sign: {req.signer_name} gets an email from Zoho to sign. "
+                                          "The minutes are signed here as soon as Zoho reports it.")
+            else:
+                req = get_object_or_404(SignRequest, pk=request.POST.get("req"), minutes=v)
+                zoho_sign.cancel(req, "Cancelled by " + str(person or request.user), request.user)
+                messages.success(request, "Zoho Sign request cancelled.")
+        elif act == "zoho_check":
+            for req in zoho_sign.open_requests(v):
+                _check(request, req)
         elif act == "send":
             chosen = set(request.POST.getlist("to"))
             people = [p for p in minutes.recipients(m) if str(p.pk) in chosen]
@@ -298,6 +316,19 @@ def minutes_act(request, pk, number):
     except ValidationError as exc:
         _errors(request, exc)
     return redirect(url)
+
+
+def _check(request, req):
+    try:
+        req = zoho_sign.check(req, request.account)
+    except CalendarError as exc:
+        messages.error(request, f"Could not check with Zoho Sign: {exc}")
+        return
+    if req.open:
+        messages.info(request, f"Zoho Sign: still waiting for {req.signer_name}"
+                               f"{' (' + req.zoho_status + ')' if req.zoho_status else ''}.")
+    else:
+        messages.success(request, f"Zoho Sign: {req.get_status_display().lower()} by {req.signer_name}.")
 
 
 @module_view

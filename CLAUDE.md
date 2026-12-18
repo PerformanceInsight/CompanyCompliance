@@ -95,8 +95,8 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   them done; approval waits for all of them. Points changed in review keep `review_was` and show "Changed".
 - Transcript page: a player for saved parts (`recording_file?play=1`, byte ranges for Safari and seeking, run only);
   clicking a transcript line plays from there.
-- Minutes: `MinutesVersion` Draft → In review → Approved (chair) → Signed (chair, in-app: name, time, IP; Zoho Sign
-  later) → sent with the transcript PDF; Reopen = next version, old Superseded. Draft v1 starts at close/adjourn
+- Minutes: `MinutesVersion` Draft → In review → Approved (chair) → Signed (chair, in-app: name, time, IP; or Zoho
+  Sign) → sent with the transcript PDF; Reopen = next version, old Superseded. Draft v1 starts at close/adjourn
   (`services.close`). `content` is a snapshot from `minutes.build`; the secretary's text per point is kept on refresh.
 
 ## Resolutions (`cadence/resolutions.py`, `resolution_views.py`, register at `/meetings/resolutions/`)
@@ -164,7 +164,19 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   described), in force from / ended; holders dated (natural persons, optional group A/B). With an unsigned resolution a
   mandate or holder is pending. End Mandate (`end_mandate`) also ends its holders. Account/reference numbers need
   `view_party_details`. Report key `mandates`, pack section, SA template `za_mandates_register`.
-- Not built yet: Zoho Sign.
+
+## Zoho Sign (`cadence/zoho_sign.py`, `SignRequest`)
+
+- Ordinary electronic signature (release 1); rule "advanced" adds TrustFactory (`allowed_cloud_provider_ids` [90]).
+  Used when the rule `signature_minutes` / `signature_resolutions` is electronic/advanced AND the company connected
+  Zoho Sign (Admin › Integrations, provider `zoho_sign` on `CalendarConnection`, own scopes, same Zoho app and
+  redirect address as Zoho calendar). In-app signing stays alongside; one route at a time (an open request blocks it).
+- One request = one PDF + the app's signature page (field placed in points from the top-left) to one signer: chair
+  for minutes (`minutes.sign_zoho`: Zoho's signed PDF is the minutes PDF) and meeting resolutions
+  (`resolutions.sign_zoho`); each signatory of a written one (sign = agree, decline = disagree, via `sign_written`).
+  Signing in the app, issue, lapse or withdraw cancel open requests (recall). Never deleted.
+- No webhooks (office server): the worker polls (`poll`, SIGN_CHECK_SECONDS), daily_jobs forces a check, pages have
+  Check Now. Signed PDF and completion certificate are stored as Documents.
 
 ## Dashboards (`cadence/insights.py`, `insight_views.py`, `cadence/home.py`, `compliance/services.dashboard`)
 

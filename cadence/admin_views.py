@@ -66,15 +66,20 @@ def integrations(request):
     company = _company(request)
     conns = {c.provider: c for c in CalendarConnection.objects.filter(company=company)} if company else {}
     cards = []
+    what = {"microsoft": "Outlook calendar invites with a Teams link. Invites go out from the connected account's "
+                         "calendar, with everyone invited.",
+            "zoho": "Zoho Calendar invites with a Zoho Meeting link. Invites go out from the connected account's "
+                    "calendar, with everyone invited.",
+            "zoho_sign": "Signed minutes and resolutions through Zoho Sign, when the company's signature rule asks "
+                         "for an electronic signature. Requests go out from the connected Zoho Sign account; the "
+                         "chair or signatories get an email from Zoho to sign."}
     for provider, label in CalendarConnection.PROVIDERS:
         cards.append({"provider": provider, "label": label, "conn": conns.get(provider),
-                      "configured": calendars.configured(provider),
-                      "what": "Outlook calendar invites with a Teams link." if provider == "microsoft" else
-                      "Zoho Calendar invites with a Zoho Meeting link."})
+                      "configured": calendars.configured(provider), "what": what[provider]})
     return render(request, "cadence/admin_integrations.html", {
         "admin_section": "integrations", "company": company, "cards": cards,
         "can_change": request.user.has_perm("cadence.add_calendarconnection"),
-        "redirects": [calendars.redirect_uri(p) for p, _ in CalendarConnection.PROVIDERS]})
+        "redirects": sorted({calendars.redirect_uri(p) for p, _ in CalendarConnection.PROVIDERS})})
 
 
 @needs("cadence.add_calendarconnection")
@@ -100,7 +105,11 @@ def callback(request, provider):
     except signing.BadSignature:
         messages.error(request, "That sign-in link has expired. Please connect again.")
         return redirect("integrations")
-    if state.get("user") != request.user.pk or state.get("provider") != provider:
+    if state.get("user") != request.user.pk or calendars.redirect_uri(state.get("provider", "")) != \
+            calendars.redirect_uri(provider):
+        raise PermissionDenied
+    provider = state["provider"]       # Zoho Sign comes back on the Zoho address
+    if provider not in dict(CalendarConnection.PROVIDERS):
         raise PermissionDenied
     account = Account.objects.filter(schema_name=state["schema"]).first()
     if account is None or not account.allows(request.user):
@@ -128,6 +137,10 @@ def callback(request, provider):
 def disconnect(request, pk):
     conn = get_object_or_404(CalendarConnection, pk=pk)
     conn.delete()
-    messages.success(request, f"Disconnected {conn.get_provider_display()}. New invites go out by email with a "
-                              "calendar attachment.")
+    if conn.provider == CalendarConnection.ZOHO_SIGN:
+        messages.success(request, "Disconnected Zoho Sign. Minutes and resolutions are signed in the app; requests "
+                                  "already sent stay with Zoho until they are signed or cancelled there.")
+    else:
+        messages.success(request, f"Disconnected {conn.get_provider_display()}. New invites go out by email with a "
+                                  "calendar attachment.")
     return redirect("integrations")

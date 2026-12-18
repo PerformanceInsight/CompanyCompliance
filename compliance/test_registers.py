@@ -179,7 +179,7 @@ class PackTests(RegisterBase):
                                title="letter", node=self.company, attached_to=req)
         req2 = self.req("Other")
         services.add_evidence(req2, self.thandi, document=word)
-        pack = packs.make(self.company, kind=Pack.COMPLIANCE, title="Compliance pack 2026", as_at=date(2026, 12, 17),
+        pack = packs.make(self.company, kind=Pack.COMPLIANCE, title="Compliance pack 2026", as_at=date.today(),
                           period_from=date(2026, 1, 1), sections=[k for k, _, _ in packs.SECTIONS])
         reader = PdfReader(pack.document.file.path)
         self.assertGreater(len(reader.pages), 8)
