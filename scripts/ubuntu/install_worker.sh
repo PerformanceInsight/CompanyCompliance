@@ -14,7 +14,7 @@ if ! command -v ffmpeg >/dev/null; then
 fi
 cat > /etc/systemd/system/pi-company-worker.service <<UNIT
 [Unit]
-Description=Cadence & Compliance Insight: worker (meeting transcripts)
+Description=Compliance Insight: worker (meeting transcripts)
 After=network.target postgresql.service
 Requires=postgresql.service
 

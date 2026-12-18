@@ -157,7 +157,9 @@ class AccountSeparationTests(TenantTestCase):
         self.assertRedirects(r, "/", fetch_redirect_response=False)
         r = c.get("/")
         self.assertContains(r, "Account B")
-        self.assertContains(r, '<span class="acct hide-m" title="Account">Account B</span>', html=True)  # one account: no link
+        # the account is labelled as such; one account: no Switch link
+        self.assertContains(r, '<span class="cap">Account</span>Account B', html=False)
+        self.assertNotContains(r, 'class="acct-sw')
 
     def test_cannot_enter_an_account_without_membership(self):
         connection.set_schema_to_public()
@@ -182,8 +184,10 @@ class AccountSeparationTests(TenantTestCase):
         self.assertContains(r, "Account B")
         r = c.post("/account/set/", {"schema": "account_b"})
         self.assertRedirects(r, "/", fetch_redirect_response=False)
-        # the account worked in is a pill in the menu bar; clicking it switches account
-        self.assertContains(c.get("/"), '<a class="acct hide-m" href="/account/" title="Switch account">Account B</a>',
+        # the account worked in is labelled "Account" in the menu bar, with a Switch link next to it
+        r = c.get("/")
+        self.assertContains(r, '<span class="cap">Account</span>Account B', html=False)
+        self.assertContains(r, '<a class="acct-sw hide-m" href="/account/" title="Switch to another account">Switch</a>',
                             html=True)
 
     def test_setup_screens_follow_account_roles(self):

@@ -15,7 +15,7 @@
   {% if shell and user.is_authenticated %}<button class="hbtn menu-t" id="sideToggle" aria-label="Fold or unfold the menu" title="Fold or unfold the menu">{% include "core/_icon.html" with n="menu" %}</button>{% endif %}
   <a class="brand" href="{% url 'home' %}"><img src="{% if section_module %}{% static section_module.logo %}{% else %}{% static 'core/img/logo-mark.svg' %}{% endif %}" width="26" height="26" alt=""><span class="bt">{% if section_module %}{{ section_module.name }}{% else %}{{ APP_NAME }}{% endif %}</span></a>
   {% if shell and user.is_authenticated and level_tree %}
-  <details class="lvl"><summary class="acct" title="The company or business unit the screens show">{{ current_node|default:"All companies" }}</summary>
+  <details class="lvl"><summary class="acct" title="Company: the company or business unit the screens show (in this account)"><span class="cap">{% if current_node %}{{ current_node.get_level_display|proper }}{% else %}Company{% endif %}</span>{{ current_node|default:"All Companies" }} <span class="dd">&#9662;</span></summary>
     <div class="menu" role="menu">
       {% for node in level_tree %}<form method="post" action="{% url 'set_level' %}">{% csrf_token %}<input type="hidden" name="node" value="{{ node.pk }}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="{% if current_node.pk == node.pk %}on{% endif %}" style="padding-left:{{ node.indent|add:1 }}0px">{{ node.name }}</button></form>{% endfor %}
     </div>
@@ -23,7 +23,7 @@
   {% endif %}
   <span class="sp"></span>
   {% if user.is_authenticated %}
-  {% if account %}{% if can_switch_account %}<a class="acct hide-m" href="{% url 'choose_account' %}" title="Switch account">{{ account.name }}</a>{% else %}<span class="acct hide-m" title="Account">{{ account.name }}</span>{% endif %}{% elif can_switch_account %}<a class="acct" href="{% url 'choose_account' %}">Choose Account</a>{% endif %}
+  {% if account %}<span class="acct-lbl hide-m" title="Account: the subscribing organisation you are signed in to, for both modules"><span class="cap">Account</span>{{ account.name }}</span>{% if can_switch_account %}<a class="acct-sw hide-m" href="{% url 'choose_account' %}" title="Switch to another account">Switch</a>{% endif %}{% elif can_switch_account %}<a class="acct" href="{% url 'choose_account' %}">Choose Account</a>{% endif %}
   <a class="me" href="{% url 'profile' %}" title="My Profile">{% include "core/_avatar.html" with person=user size=30 %}<span class="hide-m">{{ user.get_full_name|default:user.username }}</span></a>
   <form class="inline" method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="out">Sign Out</button></form>
   {% endif %}

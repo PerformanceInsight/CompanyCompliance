@@ -1,5 +1,5 @@
 #!/bin/bash
-# Pack up everything needed to move Cadence & Compliance Insight to another computer (e.g. the Ubuntu server):
+# Pack up everything needed to move Compliance Insight to another computer (e.g. the Ubuntu server):
 #   move-YYYYmmdd-HHMM/insight.dump      the database (every account), without Mac user names
 #   move-YYYYmmdd-HHMM/media.tar.gz     the uploaded documents
 #   move-YYYYmmdd-HHMM/settings.env     the email and app settings from .env (no database or secret key)
