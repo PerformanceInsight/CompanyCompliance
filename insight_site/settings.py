@@ -1,4 +1,4 @@
-"""Django settings for Cadence & Compliance Insight (one platform, two modules: Cadence Insight for meetings and
+"""Django settings for Compliance Insight (one platform, two modules: Cadence Insight for meetings and
 Company Compliance Insight), built on the Safety Compliance Insight stack.
 
 All machine-specific values come from environment variables (or a .env file
@@ -206,7 +206,7 @@ AXES_VERBOSE = False
 X_FRAME_OPTIONS = "SAMEORIGIN"
 
 # Name shown in the menu bar, browser tab, sign-in page and admin
-APP_NAME = env("APP_NAME", "Cadence & Compliance Insight")
+APP_NAME = env("APP_NAME", "Compliance Insight")
 # The two modules' names (the brand in the top bar follows the section you are in). Cadence Insight is the name
 # "for now": Johann runs a trademark check before launch, so it is a setting, never hard-coded.
 CADENCE_NAME = env("CADENCE_NAME", "Cadence Insight")
@@ -228,7 +228,7 @@ EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", EMAIL_PORT == 465)
 EMAIL_USE_TLS = False if EMAIL_USE_SSL else env_bool("EMAIL_USE_TLS", True)
 EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "30"))   # seconds: give up instead of waiting for ever
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Cadence & Compliance Insight <noreply@localhost>")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Compliance Insight <noreply@localhost>")
 EMAIL_BACKEND = ("django.core.mail.backends.smtp.EmailBackend" if EMAIL_HOST
                  else "django.core.mail.backends.console.EmailBackend")
 # Address people use to open the app, for links in emails

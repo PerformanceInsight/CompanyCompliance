@@ -1,7 +1,9 @@
-# Cadence & Compliance Insight
+# Compliance Insight
 
 One platform, two separately licensed modules on a shared core: **Cadence Insight** (meetings, URL namespace
 `cadence`, `/meetings/`) and **Company Compliance Insight** (namespace `compliance`, `/compliance/`).
+App name (header on Home and Admin, `settings.APP_NAME`) is "Compliance Insight" (renamed Dec 2026 from "Cadence &
+Compliance Insight"; `scripts/env_fixes.py` updates old .env files); module pages show the module name.
 Owner: Johann Kruger (Simpology / Performance Insight). Approved design, UI flow and release 1 build plan are
 Claude artifacts (design https://claude.ai/artifact/Q2uEYffBhzrehTkyQVY6UP, build plan
 https://claude.ai/artifact/1vaPzRChd2qfBwzQPnAhbp, signed-off prototype https://claude.ai/artifact/NCtU2sBgzx78q5QE7aXwFX).
@@ -202,6 +204,9 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Look = SCI + the signed-off prototype: CSS variables in `core/templates/core/_css.html` (light/dark, never
   hard-code a colour), `.card .btn .pill .tbl`, icons in `core/_icon.html`. Left menu on desktop, collapsible to
   an icon rail (`localStorage.side`); bottom tabs on phones. Level switcher in the header (`request.org_node`).
+- Top bar: the Company picker (left, caption Company / Business Unit: the level inside the account) and the Account
+  label (right, caption Account; a Switch link only for logins that may open more than one account). Keep both
+  captions so the two are never mistaken for each other.
 - `/admin/` is the customer's Admin area (our screens). Django admin is **Setup** at `/setup/`, for system
   administrators only.
 - Proper case for page titles and column headings (`proper` filter, `core/templatetags/pi_text.py`). Plain, short

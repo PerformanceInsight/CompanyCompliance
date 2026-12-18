@@ -1,5 +1,5 @@
 #!/bin/bash
-# One-time: switch Cadence & Compliance Insight to HTTPS (encrypted) on this Mac.
+# One-time: switch Compliance Insight to HTTPS (encrypted) on this Mac.
 # Installs Caddy, makes this Mac trust Caddy's certificates (asks for your Mac password), and turns on USE_HTTPS.
 # Afterwards the address is https://<this-mac>.local:8003 (same port). Run ./scripts/start.sh again.
 # To switch back to plain http: set USE_HTTPS=0 in .env and restart.

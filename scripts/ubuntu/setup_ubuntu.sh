@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install Cadence & Compliance Insight on an Ubuntu 24.04 server, as an always-on service with HTTPS.
+# Install Compliance Insight on an Ubuntu 24.04 server, as an always-on service with HTTPS.
 #
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name>                        a new, empty installation
 #   sudo ./scripts/ubuntu/setup_ubuntu.sh <server-name> --port 8003            on its own port (server shared with other apps)
@@ -181,7 +181,7 @@ fi
 say "Services: the app, the worker, daily jobs (07:00) and backups (22:30)"
 cat > /etc/systemd/system/pi-company.service <<EOF
 [Unit]
-Description=Cadence & Compliance Insight
+Description=Compliance Insight
 After=network.target postgresql.service
 Requires=postgresql.service
 
@@ -227,9 +227,9 @@ Persistent=true
 WantedBy=timers.target
 EOF
 }
-job pi-company-daily "Cadence & Compliance Insight: daily jobs" 07:00:00 \
+job pi-company-daily "Compliance Insight: daily jobs" 07:00:00 \
   "$APP_DIR/.venv/bin/python $APP_DIR/manage.py daily_jobs"
-job pi-company-backup "Cadence & Compliance Insight: backup" 22:30:00 "$APP_DIR/scripts/backup.sh"
+job pi-company-backup "Compliance Insight: backup" 22:30:00 "$APP_DIR/scripts/backup.sh"
 if [ $HAVE_SYSTEMD = 1 ]; then
   systemctl daemon-reload
   systemctl enable --now pi-company.service pi-company-daily.timer pi-company-backup.timer >/dev/null
@@ -247,7 +247,7 @@ if [ "$WEB_PORT" = 443 ] && [ -n "$IP" ] && grep -ls -- "$IP" /etc/caddy/conf.d/
   echo "   Another app already uses https://$IP, so this one is reached as https://$NAME only."
 fi
 cat > /etc/caddy/conf.d/pi-company.caddy <<EOF
-# Cadence & Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
+# Compliance Insight (written by scripts/ubuntu/setup_ubuntu.sh)
 https://$NAME$SUFFIX${SITE_IP:+, https://$SITE_IP$SUFFIX} {
 	tls internal
 	encode gzip

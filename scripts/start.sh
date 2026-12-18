@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start Cadence & Compliance Insight on this Mac. Others on the office network open the address shown.
+# Start Compliance Insight on this Mac. Others on the office network open the address shown.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PORT="$(grep -E '^PORT=' .env 2>/dev/null | cut -d= -f2)"; PORT="${PORT:-8003}"
@@ -25,7 +25,7 @@ if [ "${USE_HTTPS:-0}" = "1" ]; then
     caddy run --config scripts/Caddyfile --adapter caddyfile >logs-caddy.txt 2>&1 &
   CADDY=$!
   trap 'kill $CADDY $WORKER 2>/dev/null' EXIT INT TERM
-  echo "Cadence & Compliance Insight is running (HTTPS):"
+  echo "Compliance Insight is running (HTTPS):"
   echo "  on this Mac:      https://localhost:$PORT"
   echo "  for colleagues:   https://$HOST:$PORT"
   echo "Keep this window open (and the Mac awake). Press Ctrl+C to stop."
@@ -33,7 +33,7 @@ if [ "${USE_HTTPS:-0}" = "1" ]; then
   .venv/bin/waitress-serve --listen="127.0.0.1:$APP_PORT" --threads=8 --trusted-proxy=127.0.0.1 \
     --trusted-proxy-headers="x-forwarded-for x-forwarded-proto x-forwarded-host" insight_site.wsgi:application
 else
-  echo "Cadence & Compliance Insight is running:"
+  echo "Compliance Insight is running:"
   echo "  on this Mac:      http://localhost:$PORT"
   echo "  for colleagues:   http://$HOST:$PORT"
   echo "  (not encrypted: run ./scripts/setup_https.sh once to switch to HTTPS)"

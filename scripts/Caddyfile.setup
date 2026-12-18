@@ -2,5 +2,5 @@
 # "caddy trust" can ask it for the certificate. Stopped again straight away.
 https://localhost:18443 {
 	tls internal
-	respond "Cadence & Compliance Insight HTTPS setup"
+	respond "Compliance Insight HTTPS setup"
 }
