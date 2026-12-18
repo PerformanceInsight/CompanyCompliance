@@ -283,32 +283,52 @@ class Zoho(Adapter):
         cal, _, uid = event_id.partition("/")
         return cal, uid
 
+    @staticmethod
+    def join_link(ev):
+        """The attendees' Zoho Meeting link from an event. Zoho Calendar answers with the HOST's start link
+        (`conference_data.meetingdata.meeting_link` / `app_data.meetingdata.meetinglink`, ".../meeting-start?key=N");
+        attendees join at https://<meeting host>/join?key=N (Zoho Meeting API joinLink)."""
+        for holder in ("conference_data", "app_data"):
+            data = (ev.get(holder) or {}).get("meetingdata") or {}
+            link = data.get("meeting_link") or data.get("meetinglink") or ""
+            key = data.get("meeting_id") or data.get("zoho_meeting_id") or \
+                urllib.parse.parse_qs(urllib.parse.urlsplit(link).query).get("key", [""])[0]
+            host = urllib.parse.urlsplit(link).netloc
+            if key and host:
+                return f"https://{host}/join?key={urllib.parse.quote(str(key))}"
+            if link:
+                return link
+        return ""
+
     def create(self, meeting, link=""):
         cal = self._calendar()
         data = self._data(meeting, link)
         if meeting.online and meeting.provider == "zoho":
             data["conference"] = "zmeeting"
         ev = self._call("POST", f"/calendars/{cal}/events", data)["events"][0]
-        join = ""
-        for key, value in ev.items():
-            if "conf" in key.lower() and isinstance(value, dict):
-                join = value.get("meetinglink") or value.get("url") or value.get("link") or join
-        join = join or ev.get("conference_url", "") or ev.get("meetinglink", "")
+        join = self.join_link(ev)
+        if meeting.online and meeting.provider == "zoho" and not join:
+            join = self.join_link(self._event(cal, ev["uid"]))
         return f"{cal}/{ev['uid']}", join
 
-    def _etag(self, cal, uid):
-        ev = self._call("GET", f"/calendars/{cal}/events/{uid}")["events"][0]
-        return str(ev["etag"])
+    def _event(self, cal, uid):
+        return self._call("GET", f"/calendars/{cal}/events/{uid}")["events"][0]
 
     def move(self, meeting):
+        # keep what the event already has (its Zoho Meeting and the description with the app link): a PUT replaces
         cal, uid = self._split(meeting.calendar_event_id)
+        ev = self._event(cal, uid)
         data = self._data(meeting)
-        data["etag"] = self._etag(cal, uid)
+        data["etag"] = str(ev["etag"])
+        if ev.get("description"):
+            data["description"] = ev["description"]
+        if ev.get("conference") == "zmeeting" or (meeting.online and meeting.provider == "zoho"):
+            data["conference"] = "zmeeting"
         self._call("PUT", f"/calendars/{cal}/events/{uid}", data)
 
     def cancel(self, meeting, note):
         cal, uid = self._split(meeting.calendar_event_id)
-        self._call("DELETE", f"/calendars/{cal}/events/{uid}", headers={"etag": self._etag(cal, uid)})
+        self._call("DELETE", f"/calendars/{cal}/events/{uid}", headers={"etag": str(self._event(cal, uid)["etag"])})
 
 
 ADAPTERS = {"microsoft": Microsoft, "zoho": Zoho}
