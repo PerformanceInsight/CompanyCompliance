@@ -2,6 +2,7 @@
 and sending, calendar invites, tabling, the room's gates, quorum, items and the close check, cost, carry-over to the
 next meeting, who may see a meeting, and account separation."""
 import json
+import urllib.parse
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
@@ -322,6 +323,36 @@ class CalendarTests(Base):
         self.assertEqual(m.status, Meeting.SENT)
         self.assertIn("Could not reach", m.calendar_error)
         self.assertTrue([a for e in mail.outbox for a in ics_of(e)])
+
+    def test_zoho_meeting_gets_the_attendee_join_link_and_keeps_it_when_moved(self):
+        CalendarConnection.objects.create(company=self.company, provider="zoho", account_email="sec@x.test",
+                                          token=calendars.encrypt("zrt"), accounts_server="https://accounts.zoho.eu")
+        calls = []
+        event = {"uid": "U1", "etag": 7, "conference": "zmeeting", "description": "Agenda in the app",
+                 "conference_data": {"meetingdata": {"meeting_id": "1074329242", "status": "needsAction",
+                                     "meeting_link": "https://meeting.zoho.eu/meeting/meeting-start?key=1074329242"}}}
+
+        def fake(method, url, *, data=None, form=None, headers=None):
+            calls.append((method, url))
+            if "oauth" in url:
+                return {"access_token": "at"}
+            if url.endswith("/calendars"):
+                return {"calendars": [{"uid": "CAL", "isdefault": True}]}
+            return {"events": [event]}
+
+        with self.settings(ZOHO_CLIENT_ID="z", ZOHO_CLIENT_SECRET="s"), mock.patch.object(calendars, "_http", fake):
+            m = self.sent(venue=Meeting.ZOHO)
+            self.assertEqual(m.online_link, "https://meeting.zoho.eu/join?key=1074329242")
+            self.assertEqual(m.calendar_event_id, "CAL/U1")
+            m.start += timedelta(hours=1)
+            m.save()
+            services.details_changed(m, self.admin, self.tenant, moved=True)
+        put = next(url for meth, url in calls if meth == "PUT")
+        sent = json.loads(urllib.parse.unquote(put.split("eventdata=")[1]))
+        self.assertEqual(sent["conference"], "zmeeting")        # a PUT without it would drop the Zoho Meeting
+        self.assertEqual(sent["description"], "Agenda in the app")
+        self.assertEqual(sent["etag"], "7")
+        self.assertTrue(put.startswith("https://calendar.zoho.eu/"))
 
     def test_zoho_host_comes_from_the_sign_in_server(self):
         self.assertEqual(calendars._zoho_host("https://accounts.zoho.eu"), "zoho.eu")
