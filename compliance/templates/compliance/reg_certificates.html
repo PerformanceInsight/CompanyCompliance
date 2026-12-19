@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}Share Certificates{% endblock %}
+{% block content %}
+{% include "compliance/_reg_head.html" with title="Share Certificates" sub="from the securities register" %}
+{% if not signers %}<div class="msg warning">Nobody can sign certificates yet. Two signatories are needed: directors or the company secretary on the <a href="{% url 'compliance:directors' %}">Directors register</a> who are linked to a person with a login.</div>{% endif %}
+<h2>To Certify</h2>
+<p class="small muted">Holdings on the register that no certificate covers yet: new issues, transfers in and balances after a transfer out.</p>
+<div class="tbl"><table class="stack"><thead><tr><th>Shareholder</th><th>Class</th><th>Holding</th><th>On Certificates</th><th>To Certify</th><th>Latest Entry</th><th></th></tr></thead><tbody>
+{% for r in outstanding %}<tr><td><b>{{ r.holder }}</b></td><td>{{ r.share_class }}</td><td class="num">{{ r.held }}</td><td class="num">{{ r.covered }}</td><td class="num"><b>{{ r.shares }}</b></td><td>{% if r.transaction %}{{ r.transaction.get_kind_display }} {{ r.transaction.date|date:"j M Y" }}{% if r.transaction.certificate %} · paper No. {{ r.transaction.certificate }}{% endif %}{% else %}–{% endif %}</td>
+<td class="btns">{% if perms.compliance.add_sharecertificate and signers|length > 1 %}<a class="btn sm" href="{% url 'compliance:certificate_new' %}?holder={{ r.holder.pk }}&class={{ r.share_class.pk }}">Prepare Certificate</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="7" class="muted">Every holding has a certificate.</td></tr>{% endfor %}</tbody></table></div>
+<div class="between" style="margin-top:18px"><h2 style="margin:0">Certificates</h2><a class="btn ghost" href="{% url 'compliance:certificate_check' %}">Check a Certificate</a></div>
+<div class="tbl" style="margin-top:8px"><table class="stack"><thead><tr><th>No.</th><th>Shareholder</th><th>Class</th><th>Shares</th><th>Issued</th><th>Signatories</th><th>Status</th><th></th></tr></thead><tbody>
+{% for c in certificates %}<tr class="{% if c.status == 'cancelled' or c.status == 'withdrawn' %}dim{% endif %}"><td><b>{% if c.number %}{{ c.number|stringformat:"04d" }}{% else %}–{% endif %}</b></td><td>{{ c.holder }}</td><td>{{ c.share_class }}</td><td class="num">{{ c.shares }}</td><td>{{ c.issued_on|date:"j M Y"|default:"–" }}</td>
+<td class="small">{{ c.signatory_1.name }}{% if c.signed_1 %} ✓{% endif %}<br>{{ c.signatory_2.name }}{% if c.signed_2 %} ✓{% endif %}</td>
+<td>{% if c.status == 'issued' %}<span class="pill valid">Issued</span>{% elif c.status == 'draft' %}<span class="pill soon">Waiting for signatures</span>{% elif c.status == 'cancelled' %}<span class="pill expired">Cancelled {{ c.cancelled_on|date:"j M Y" }}</span>{% else %}<span class="pill missing">Withdrawn</span>{% endif %}</td>
+<td class="btns"><a class="btn sm ghost" href="{% url 'compliance:certificate' c.pk %}">Open</a></td></tr>
+{% empty %}<tr><td colspan="8" class="muted">No certificates yet.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small muted">Companies Act s51: a certificate names the company, the holder, the number and class of shares and any restriction on transfer, and is signed by two people the board authorised. A transfer or buy-back cancels the seller's certificate; certificates for the buyer and the seller's balance are prepared with the same two signatories. Nothing is deleted.</p>
+{% endblock %}

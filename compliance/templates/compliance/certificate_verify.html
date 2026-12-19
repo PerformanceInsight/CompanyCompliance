@@ -1,0 +1,19 @@
+{% extends "core/base.html" %}{% block title %}Share Certificate Check{% endblock %}
+{% block content %}
+<div style="max-width:620px;margin:30px auto">
+<h1>Share Certificate Check</h1>
+{% if not cert %}<div class="card"><div class="msg error" style="margin:0">No share certificate has the code <code>{{ code }}</code>. Check the code under the QR code, or ask the company.</div></div>
+{% else %}<div class="card">
+<p style="margin-top:0;font-size:18px">{% if cert.status == 'issued' %}<span class="pill valid" style="font-size:14px">Valid</span> This certificate is current.{% elif cert.status == 'cancelled' %}<span class="pill expired" style="font-size:14px">Cancelled</span> This certificate was cancelled on {{ cert.cancelled_on|date:"j F Y" }}.{% else %}<span class="pill missing" style="font-size:14px">Not valid</span> This certificate was never issued.{% endif %}</p>
+<div class="kv">
+  <div><b>Company</b>{{ company_name }}{% if reg_no %}<div class="small muted">{{ reg_no }}</div>{% endif %}</div>
+  <div><b>Certificate</b>{{ cert.label }}</div>
+  <div><b>Shareholder</b>{{ holder }}</div>
+  <div><b>Shares</b>{{ cert.shares }} {{ share_class }}</div>
+  <div><b>Issued</b>{{ cert.issued_on|date:"j F Y"|default:"–" }}</div>
+  <div><b>Code</b><code>{{ cert.code_display }}</code></div>
+</div>
+<p class="small muted" style="margin-bottom:0">Checked {{ today|date:"j F Y" }}. Compare these details with the paper or PDF in front of you: a certificate that differs from them is not genuine. The company's securities register is the record of who owns its shares.</p>
+</div>{% endif %}
+</div>
+{% endblock %}

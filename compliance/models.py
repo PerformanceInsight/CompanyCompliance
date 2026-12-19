@@ -478,3 +478,65 @@ class Pack(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ShareCertificate(models.Model):
+    """A share certificate (Companies Act s51) for shares on the securities register: prepared for a holding that no
+    current certificate covers, signed in the app by two people the board authorised (directors or the company
+    secretary), then numbered and stored as a PDF. A transfer or buy-back out of the holding cancels it (the
+    cancelled PDF is a new version of the document). Nothing is deleted."""
+
+    DRAFT, ISSUED, CANCELLED, WITHDRAWN = "draft", "issued", "cancelled", "withdrawn"
+    STATUSES = [(DRAFT, "Waiting for signatures"), (ISSUED, "Issued"), (CANCELLED, "Cancelled"),
+                (WITHDRAWN, "Withdrawn")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="share_certificates",
+                                limit_choices_to={"level": "company"})
+    number = models.PositiveIntegerField(null=True, blank=True, editable=False,
+                                         help_text="Given when the second signatory signs.")
+    share_class = models.ForeignKey(ShareClass, on_delete=models.PROTECT, related_name="certificates")
+    holder = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="share_certificates")
+    shares = models.PositiveBigIntegerField()
+    transaction = models.ForeignKey(ShareTransaction, null=True, blank=True, on_delete=models.PROTECT,
+                                    related_name="certificates", help_text="The issue or transfer it is for.")
+    restriction = models.TextField("restriction on transfer", blank=True)
+    status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
+    issued_on = models.DateField(null=True, blank=True)
+    code = models.CharField("verification code", max_length=24, unique=True, editable=False)
+    signatory_1 = models.ForeignKey("org.Person", on_delete=models.PROTECT, related_name="+")
+    capacity_1 = models.CharField(max_length=60)
+    signed_1 = models.DateTimeField(null=True, blank=True)
+    ip_1 = models.GenericIPAddressField(null=True, blank=True)
+    signatory_2 = models.ForeignKey("org.Person", on_delete=models.PROTECT, related_name="+")
+    capacity_2 = models.CharField(max_length=60)
+    signed_2 = models.DateTimeField(null=True, blank=True)
+    ip_2 = models.GenericIPAddressField(null=True, blank=True)
+    document = models.ForeignKey("records.Document", null=True, blank=True, on_delete=models.PROTECT,
+                                 related_name="+", help_text="The certificate PDF (its latest version).")
+    cancelled_on = models.DateField(null=True, blank=True)
+    cancelled_reason = models.CharField(max_length=300, blank=True)
+    cancelled_by = models.ForeignKey(ShareTransaction, null=True, blank=True, on_delete=models.PROTECT,
+                                     related_name="cancelled_certificates")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "share certificate"
+        verbose_name_plural = "share certificates"
+        ordering = ["company", "-number", "-id"]
+        constraints = [models.UniqueConstraint(fields=["company", "number"], name="one_certificate_number")]
+
+    def __str__(self):
+        return f"Share certificate {self.label}"
+
+    @property
+    def label(self):
+        return f"No. {self.number:04d}" if self.number else "(not numbered yet)"
+
+    @property
+    def code_display(self):
+        return "-".join(self.code[i:i + 4] for i in range(0, len(self.code), 4))
+
+    def signatories(self):
+        return [(self.signatory_1, self.capacity_1, self.signed_1), (self.signatory_2, self.capacity_2, self.signed_2)]

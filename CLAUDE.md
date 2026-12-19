@@ -178,6 +178,16 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   described), in force from / ended; holders dated (natural persons, optional group A/B). With an unsigned resolution a
   mandate or holder is pending. End Mandate (`end_mandate`) also ends its holders. Account/reference numbers need
   `view_party_details`. Report key `mandates`, pack section, SA template `za_mandates_register`.
+- Share certificates (`ShareCertificate`, `compliance/certificates.py`, `certificate_pdf.py`, `certificate_views.py`,
+  Registers › Share Certificates): Companies Act s51 (company, holder, number and class, restriction on transfer, two
+  signatories the board authorised; electronic signatures allowed). Holdings no live certificate covers are To
+  Certify; Prepare picks two signatories (directors/alternates/secretary on the register with a login), each signs in
+  the app (time, IP); the second signature numbers it (per company, after the highest number used, paper numbers on
+  the register included) and stores the PDF as a Document. A new register line (post_save, `on_transaction`)
+  cancels the seller's certificates (CANCELLED copy = next document version), withdraws drafts, and prepares drafts
+  for the buyer and the seller's balance with the latest certificate's signatories. PDF: guilloche border, microtext,
+  background from the code, QR to the public `/verify/<schema>/<code>/` (face details + valid/cancelled only);
+  Check a Certificate matches an uploaded PDF by SHA-256. Never deleted.
 
 ## Zoho Sign (`cadence/zoho_sign.py`, `SignRequest`)
 

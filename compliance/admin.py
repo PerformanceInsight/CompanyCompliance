@@ -5,7 +5,7 @@ from django.contrib import admin
 from core.admin_mixins import AccountAdminMixin
 
 from .models import (AlertSent, ComplianceType, DirectorEntry, Evidence, Incident, Mandate, MandateHolder, OwnershipLink,
-                     Pack, Party, Period, Requirement, ShareClass, ShareTransaction, Snapshot)
+                     Pack, Party, Period, Requirement, ShareCertificate, ShareClass, ShareTransaction, Snapshot)
 
 
 @admin.register(ComplianceType)
@@ -124,3 +124,9 @@ class MandateAdmin(AccountAdminMixin, admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+@admin.register(ShareCertificate)
+class ShareCertificateAdmin(ReadOnly):
+    list_display = ["number", "company", "holder", "share_class", "shares", "status", "issued_on", "cancelled_on"]
+    list_filter = ["status"]
