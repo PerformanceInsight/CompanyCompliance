@@ -178,6 +178,16 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   described), in force from / ended; holders dated (natural persons, optional group A/B). With an unsigned resolution a
   mandate or holder is pending. End Mandate (`end_mandate`) also ends its holders. Account/reference numbers need
   `view_party_details`. Report key `mandates`, pack section, SA template `za_mandates_register`.
+- Suretyship register (`Suretyship`, `registers.suretyships`, `/compliance/registers/suretyships/`): who signed (party),
+  in favour of (creditor), what it secures, limit (empty = unlimited), signed; ended (released / cancelled / expired,
+  `end_suretyship`). Reference needs `view_party_details`. Report key `sureties`, pack section.
+- Register files (`compliance/attachments.py`, Johann 2026-12-19): files go on the **Party** (ID copy, consent to
+  act, CoR39 ...: shown from directors, shareholders, beneficial ownership and mandate holders, uploaded once), on
+  **Mandates** and on **Suretyships**; not on other register entries. `records.Document` with section "register" and
+  `doc_type` (keys in `attachments.TYPES`, stored: never rename). `Document.restricted` (ID, address, specimen
+  signature always; others when ticked) opens only with `view_party_details` (`documents.may_open`, also in
+  `records.views.download`). Register reports list them (Supporting Documents); pack section `register_files` holds
+  the files; a pack with restricted files is restricted too. Upload/New Version: `register_files` view.
 
 ## Zoho Sign (`cadence/zoho_sign.py`, `SignRequest`)
 

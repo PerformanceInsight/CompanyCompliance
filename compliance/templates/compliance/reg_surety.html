@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Suretyship{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:sureties' %}">Suretyship Register</a></div>
+<div class="between"><div><h1>{{ s.surety }}</h1><p class="sub">Suretyship for {{ s.company }} in favour of {{ s.creditor }}{% if s.ended %} · <span class="pill missing">{{ s.get_end_kind_display }} {{ s.ended|date:"j M Y" }}</span>{% else %} · <span class="pill valid">In force</span>{% endif %}</p></div>
+  <div class="row">{% if perms.compliance.change_suretyship %}<a class="btn ghost" href="{% url 'compliance:surety_edit' s.pk %}">Edit</a>{% endif %}<a class="btn ghost" href="{% url 'compliance:register_files' 'party' s.surety_id %}">Party Files</a></div></div>
+<div class="card"><div class="kv" style="margin-top:0">
+  <div><b>What It Secures</b>{{ s.get_kind_display }}{% if s.description %}<div class="small muted">{{ s.description }}</div>{% endif %}</div>
+  <div><b>Account or Reference</b>{% if can_see_details %}{{ s.reference|default:"–" }}{% else %}<span class="muted">Restricted</span>{% endif %}</div>
+  <div><b>Limit</b>{% if s.limit is not None %}{{ s.limit|rand }}{% else %}Unlimited{% endif %}</div>
+  <div><b>Signed On</b>{{ s.signed|date:"j M Y" }}{% if s.ended %} · ended {{ s.ended|date:"j M Y" }}{% endif %}</div>
+  </div>{% if s.ended_reason %}<p class="small muted">{{ s.get_end_kind_display }}: {{ s.ended_reason }}</p>{% endif %}{% if s.notes %}<p class="small">{{ s.notes|linebreaksbr }}</p>{% endif %}</div>
+{% include "compliance/_files.html" %}
+{% if not s.ended and perms.compliance.change_suretyship %}<details class="card" style="margin-top:14px"><summary><b>End Suretyship</b></summary>
+<form method="post" class="form" style="max-width:420px;margin-top:10px">{% csrf_token %}
+<label>How It Ended<select name="end_kind" required>{% for k, label in ends %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+<label>Ended On<input type="date" name="ended" value="{{ today|date:'Y-m-d' }}" required></label>
+<label>Reason<input name="reason" maxlength="200" placeholder="Facility repaid, account closed ..."></label>
+<p class="small muted">Add the release letter or cancellation under Files as proof. Nothing is deleted.</p>
+<div><button class="btn danger">End Suretyship</button></div></form></details>{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}{% load pi_text %}{% block title %}Suretyship Register{% endblock %}
+{% block content %}
+{% include "compliance/_reg_head.html" with title="Suretyship Register" report="sureties" sub="suretyships signed for the company's debts" %}
+{% if in_force %}<div class="grid g3" style="margin-bottom:14px"><div class="card stat"><div class="k">In Force</div><div class="v">{{ in_force|length }}</div></div>
+<div class="card stat"><div class="k">Limits Add Up To</div><div class="v">{{ total|rand }}</div>{% if unlimited %}<div class="s">plus {{ unlimited }} unlimited</div>{% endif %}</div></div>{% endif %}
+<div class="tbl"><table class="stack"><thead><tr><th>Given By</th><th>In Favour Of</th><th>Secures</th><th>Limit</th><th>Signed</th><th></th></tr></thead><tbody>
+{% for s in in_force %}<tr><td><a href="{% url 'compliance:surety' s.pk %}"><b>{{ s.surety }}</b></a></td><td>{{ s.creditor }}{% if can_see_details and s.reference %}<div class="small muted">{{ s.reference }}</div>{% endif %}</td>
+<td>{{ s.get_kind_display }}{% if s.description %}<div class="small muted">{{ s.description }}</div>{% endif %}</td><td class="num">{% if s.limit is not None %}{{ s.limit|rand }}{% else %}Unlimited{% endif %}</td><td>{{ s.signed|date:"j M Y" }}</td>
+<td class="btns"><a class="btn sm ghost" href="{% url 'compliance:surety' s.pk %}">Open{% if s.file_count %} · {{ s.file_count }} file{{ s.file_count|pluralize }}{% endif %}</a></td></tr>
+{% empty %}<tr><td colspan="6" class="muted">No suretyships in force on this date.</td></tr>{% endfor %}</tbody></table></div>
+<p class="small">{% if history %}<a href="?">Hide ended suretyships</a>{% else %}<a href="?history=1">Show ended suretyships</a>{% endif %}</p>
+{% if history %}<div class="tbl"><table class="stack"><thead><tr><th>Given By</th><th>In Favour Of</th><th>Signed</th><th>Ended</th><th>How</th></tr></thead><tbody>
+{% for s in ended %}<tr><td><a href="{% url 'compliance:surety' s.pk %}">{{ s.surety }}</a></td><td>{{ s.creditor }}</td><td>{{ s.signed|date:"j M Y" }}</td><td>{{ s.ended|date:"j M Y" }}</td><td>{{ s.get_end_kind_display }}{% if s.ended_reason %}: {{ s.ended_reason }}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">None.</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if perms.compliance.add_suretyship %}
+<details class="card" style="margin-top:14px"{% if show_form %} open{% endif %}><summary><b>+ Add Suretyship</b></summary>
+<form method="post" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+{% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
+<p class="small muted">Whoever signed it must be a party first: <a href="{% url 'compliance:party_new' %}?next={{ request.path|urlencode }}">+ New Party</a>.</p>
+<div><button class="btn">Add to the Register</button></div></form></details>{% endif %}
+<p class="small muted">Every suretyship is kept, also once released: change the "as at" date to see what was in force on any day.</p>
+{% endblock %}

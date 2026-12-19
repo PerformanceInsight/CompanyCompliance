@@ -68,7 +68,7 @@ class TypeForm(forms.ModelForm):
 # ---------------------------------------------------------------- registers and packs
 
 from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Pack, Party,  # noqa: E402
-                               ShareClass, ShareTransaction)
+                               ShareClass, ShareTransaction, Suretyship)
 
 
 class PartyForm(forms.ModelForm):
@@ -182,3 +182,15 @@ class HolderForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["party"].queryset = Party.objects.filter(kind=Party.NATURAL)
         self.fields["resolution"].queryset = _resolutions(company)
+
+
+class SuretyshipForm(forms.ModelForm):
+    class Meta:
+        model = Suretyship
+        fields = ["surety", "creditor", "kind", "description", "reference", "limit", "signed", "notes"]
+        widgets = {"signed": DATE, "notes": forms.Textarea(attrs={"rows": 2})}
+
+    def __init__(self, *args, can_see_details=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not can_see_details:
+            del self.fields["reference"]

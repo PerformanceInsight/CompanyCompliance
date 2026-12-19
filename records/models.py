@@ -42,6 +42,11 @@ class Document(models.Model):
     attached_id = models.CharField(max_length=40, blank=True)
     attached_to = GenericForeignKey("attached_type", "attached_id")
     section = models.CharField(max_length=100, blank=True, help_text="E.g. an agenda item or minutes section.")
+    doc_type = models.CharField("document type", max_length=40, blank=True,
+                                help_text="A key from the module that attached it (e.g. id_copy); never renamed.")
+    restricted = models.BooleanField(
+        default=False, help_text="Personal information (ID copies, proof of address, bank details): only people who "
+                                 "may see party details (compliance.view_party_details) can open it.")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                     related_name="+")
     uploaded = models.DateTimeField(auto_now_add=True)

@@ -46,7 +46,8 @@ class Requirement(models.Model):
                 (RESOLUTION, "Signed resolution"), (CONFIRMATION, "Written confirmation (no document)"),
                 (REPORT, "Register report")]
     REPORTS = [("directors", "Directors register"), ("securities", "Securities register"),
-               ("beneficial", "Beneficial ownership register"), ("mandates", "Mandates register")]
+               ("beneficial", "Beneficial ownership register"), ("mandates", "Mandates register"),
+               ("sureties", "Suretyship register")]
 
     node = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="requirements",
                              verbose_name="level", help_text="The company or business unit it applies to.")
@@ -446,6 +447,49 @@ class MandateHolder(models.Model):
     @property
     def pending(self):
         return self.resolution_id is not None and self.resolution.status != "signed"
+
+
+# ---------------------------------------------------------------- suretyships
+
+class Suretyship(models.Model):
+    """A suretyship (personal surety or guarantee) someone signed for the company's debts: a director standing surety
+    for a bank facility, a supplier account or a lease. Dated like the other registers: in force from the day it was
+    signed until it is released, cancelled or expires. The signed deed and the release letter go on its files."""
+
+    LOAN, SUPPLIER, LEASE, OTHER = "loan", "supplier", "lease", "other"
+    KINDS = [(LOAN, "Bank loan or facility"), (SUPPLIER, "Supplier or credit account"), (LEASE, "Lease"),
+             (OTHER, "Other")]
+    RELEASED, CANCELLED, EXPIRED = "released", "cancelled", "expired"
+    ENDS = [(RELEASED, "Released by the creditor"), (CANCELLED, "Cancelled"), (EXPIRED, "Expired")]
+
+    company = models.ForeignKey("org.OrgNode", on_delete=models.PROTECT, related_name="suretyships",
+                                limit_choices_to={"level": "company"}, help_text="Whose debts it secures.")
+    surety = models.ForeignKey(Party, on_delete=models.PROTECT, related_name="suretyships",
+                               verbose_name="given by", help_text="Usually a director; can be a company or trust.")
+    creditor = models.CharField("in favour of", max_length=200, help_text="The bank, supplier or landlord.")
+    kind = models.CharField("what it secures", max_length=10, choices=KINDS, default=LOAN)
+    description = models.CharField(max_length=300, blank=True, help_text="For example: overdraft facility, or "
+                                                                         "trade account.")
+    reference = models.CharField("account or reference number", max_length=60, blank=True,
+                                 help_text="Shown only to people who may see party details.")
+    limit = models.DecimalField("limit (R)", max_digits=16, decimal_places=2, null=True, blank=True,
+                                help_text="Empty = unlimited.")
+    signed = models.DateField("signed on")
+    ended = models.DateField("ended on", null=True, blank=True)
+    end_kind = models.CharField("how it ended", max_length=10, choices=ENDS, blank=True)
+    ended_reason = models.CharField(max_length=200, blank=True)
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "suretyship"
+        verbose_name_plural = "suretyship register"
+        ordering = ["company", "-signed", "-id"]
+
+    def __str__(self):
+        return f"{self.surety} for {self.company} in favour of {self.creditor}"
 
 
 # ---------------------------------------------------------------- packs

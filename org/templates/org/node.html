@@ -29,7 +29,7 @@
   <div class="card"><h3>Roles Here</h3>
     {% for r in roles %}<div class="li"><div class="main">{{ r.person }}<div class="m">{{ r.get_role_display }}, for this level and below</div></div></div>{% empty %}<p class="small muted">None. Give roles on a person's page (Admin › People and Groups).</p>{% endfor %}</div>
   <div class="card"><h3>Documents</h3>
-    {% for d in node.documents.all %}{% if d.current %}<div class="li"><div class="main">{% if perms.records.view_document %}<a href="{% url 'document' d.pk %}">{{ d }}</a>{% else %}{{ d }}{% endif %}<div class="m">{{ d.uploaded|date:"j M Y" }} · {{ d.uploaded_by.get_full_name|default:d.uploaded_by|default:"" }}</div></div></div>{% endif %}{% empty %}<p class="small muted">None yet, e.g. the MOI or share certificates.</p>{% endfor %}
+    {% for d in node.documents.all %}{% if d.current and not d.restricted %}<div class="li"><div class="main">{% if perms.records.view_document %}<a href="{% url 'document' d.pk %}">{{ d }}</a>{% else %}{{ d }}{% endif %}<div class="m">{{ d.uploaded|date:"j M Y" }} · {{ d.uploaded_by.get_full_name|default:d.uploaded_by|default:"" }}</div></div></div>{% endif %}{% empty %}<p class="small muted">None yet, e.g. the MOI or share certificates.</p>{% endfor %}
     {% if perms.records.add_document %}<form method="post" enctype="multipart/form-data" action="{% url 'level_document_add' node.pk %}" class="row" style="margin-top:8px">{% csrf_token %}
       <input name="title" placeholder="Title" aria-label="Title"><input type="file" name="file" required aria-label="File"><button class="btn sm ghost">Upload</button></form>{% endif %}</div>
 </div>

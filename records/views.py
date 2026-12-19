@@ -27,6 +27,8 @@ def download(request, pk):
     if not request.user.has_perm("records.view_document"):
         raise PermissionDenied
     doc = get_object_or_404(Document, pk=pk)
+    if not documents.may_open(request.user, doc):
+        raise PermissionDenied
     if not doc.intact():
         log.error("Document %s (%s) no longer matches its stored hash", doc.pk, doc.file.name)
         messages.error(request, "This file was changed after it was stored, so it is not handed out. Please tell "

@@ -30,7 +30,7 @@
   </script>
 </div>{% endif %}
 <div class="card"><h3 style="margin-top:0">Packs Made</h3>
-{% for p in packs %}<div class="li"><div class="main"><div class="t"><a href="{% url 'document' p.document.pk %}{% if not p.separate %}?inline=1{% endif %}" target="_blank">{{ p.title }}</a></div><div class="m">{{ p.get_kind_display }} · as at {{ p.as_at|date:"j M Y" }} · {{ p.created|date:"j M Y" }}{% if p.created_by %} by {{ p.created_by.get_full_name|default:p.created_by.username }}{% endif %}{% if p.separate %} · zip{% endif %}</div>{% if p.notes %}<div class="m">{{ p.notes|join:" " }}</div>{% endif %}</div>{% if perms.compliance.add_pack %}<a class="btn sm ghost" href="?again={{ p.pk }}#packs">Run Again</a>{% endif %}</div>
+{% for p in packs %}<div class="li"><div class="main"><div class="t">{% if p.document.restricted and not can_see_details %}{{ p.title }} <span class="pill missing">Restricted</span>{% else %}<a href="{% url 'document' p.document.pk %}{% if not p.separate %}?inline=1{% endif %}" target="_blank">{{ p.title }}</a>{% if p.document.restricted %} <span class="pill soon" title="It holds restricted files: only people who may see party details can open it">Restricted</span>{% endif %}{% endif %}</div><div class="m">{{ p.get_kind_display }} · as at {{ p.as_at|date:"j M Y" }} · {{ p.created|date:"j M Y" }}{% if p.created_by %} by {{ p.created_by.get_full_name|default:p.created_by.username }}{% endif %}{% if p.separate %} · zip{% endif %}</div>{% if p.notes %}<div class="m">{{ p.notes|join:" " }}</div>{% endif %}</div>{% if perms.compliance.add_pack %}<a class="btn sm ghost" href="?again={{ p.pk }}#packs">Run Again</a>{% endif %}</div>
 {% empty %}<p class="small muted">None yet.</p>{% endfor %}</div>
 </div>
 {% endblock %}

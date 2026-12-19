@@ -12,6 +12,8 @@
 - Mandates register: bank mandates, delegations of authority and powers of attorney, each in force from a day until
   it ends, with dated holders (signing groups optional). A mandate or holder whose resolution is not signed yet is
   pending: shown apart, not on the register.
+- Suretyship register: suretyships signed for the company's debts (who, in favour of whom, limit), in force from
+  signing until released, cancelled or expired.
 """
 from collections import defaultdict
 from decimal import Decimal
@@ -19,8 +21,9 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Lower
 
-from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Party, ShareClass,
+from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Party, ShareClass, Suretyship,
                                ShareTransaction)
 from org import rules
 
@@ -356,3 +359,31 @@ def end_mandate(m, day, reason=""):
         for h in m.holders.filter(Q(removed__isnull=True) | Q(removed__gt=day)):
             h.removed = max(day, h.added)
             h.save(update_fields=["removed"])
+
+
+# ---------------------------------------------------------------- suretyships
+
+def suretyships(company, at):
+    """Suretyships for the company's debts in force on the day (signed by then, not ended by then)."""
+    return list(_on(Suretyship.objects.filter(company=company).select_related("surety"), "signed", "ended", at)
+                .order_by(Lower("surety__name"), "signed"))
+
+
+def check_suretyship(s):
+    errors = {}
+    if s.ended and s.signed and s.ended < s.signed:
+        errors["ended"] = "Ended can't be before signed."
+    if s.ended and not s.end_kind:
+        errors["end_kind"] = "Say how it ended."
+    if s.end_kind and not s.ended:
+        errors["ended"] = "Fill in the day it ended."
+    if s.limit is not None and s.limit < 0:
+        errors["limit"] = "The limit can't be below zero."
+    if errors:
+        raise ValidationError(errors)
+
+
+def end_suretyship(s, day, end_kind, reason=""):
+    s.ended, s.end_kind, s.ended_reason = day, end_kind, reason.strip()[:200]
+    check_suretyship(s)
+    s.save(update_fields=["ended", "end_kind", "ended_reason"])

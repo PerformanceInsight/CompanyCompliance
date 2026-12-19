@@ -3,9 +3,9 @@
 {% include "compliance/_reg_head.html" with title="Shareholders and Shares Register" report="securities" sub="the securities register" %}
 <div class="grid g3" style="margin-bottom:14px">{% for x in classes %}<div class="card stat"><div class="k">{{ x.c.name }}</div><div class="v">{{ x.issued }}</div><div class="s">issued{% if x.c.authorised %} of {{ x.c.authorised }} authorised{% endif %}{% if not x.c.voting %} · non-voting{% endif %}</div></div>
 {% empty %}<div class="card"><p class="muted" style="margin:0">No share classes yet. Add the classes from the MOI first, e.g. Ordinary shares.</p></div>{% endfor %}</div>
-<div class="tbl"><table class="stack"><thead><tr><th>Shareholder</th><th>Kind</th><th>Class</th><th>Shares</th><th>Of Class</th><th>Holding</th><th>Certificates</th><th>Since</th></tr></thead><tbody>
-{% for r in holders %}<tr><td><b>{{ r.party }}</b></td><td>{{ r.party.get_kind_display }}</td><td>{{ r.share_class }}</td><td class="num">{{ r.shares }}</td><td class="num">{{ r.class_percent|floatformat:2 }}%</td><td class="num">{% if r.percent is not None %}{{ r.percent|floatformat:2 }}%{% else %}–{% endif %}</td><td>{{ r.certificates|default:"–" }}</td><td>{{ r.since|date:"j M Y" }}</td></tr>
-{% empty %}<tr><td colspan="8" class="muted">No shareholders on this date.</td></tr>{% endfor %}</tbody></table></div>
+<div class="tbl"><table class="stack"><thead><tr><th>Shareholder</th><th>Kind</th><th>Class</th><th>Shares</th><th>Of Class</th><th>Holding</th><th>Certificates</th><th>Since</th><th></th></tr></thead><tbody>
+{% for r in holders %}<tr><td><b>{{ r.party }}</b></td><td>{{ r.party.get_kind_display }}</td><td>{{ r.share_class }}</td><td class="num">{{ r.shares }}</td><td class="num">{{ r.class_percent|floatformat:2 }}%</td><td class="num">{% if r.percent is not None %}{{ r.percent|floatformat:2 }}%{% else %}–{% endif %}</td><td>{{ r.certificates|default:"–" }}</td><td>{{ r.since|date:"j M Y" }}</td><td class="btns"><a class="btn sm ghost" href="{% url 'compliance:register_files' 'party' r.party.pk %}">Files{% if r.party.file_count %} ({{ r.party.file_count }}){% endif %}</a></td></tr>
+{% empty %}<tr><td colspan="9" class="muted">No shareholders on this date.</td></tr>{% endfor %}</tbody></table></div>
 <p class="small muted">Holding = share of all voting shares, used for beneficial ownership.</p>
 <h2>Issues and Transfers</h2>
 <div class="tbl"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Class</th><th>From</th><th>To</th><th>Shares</th><th>Certificate</th><th>Resolution</th></tr></thead><tbody>

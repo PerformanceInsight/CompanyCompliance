@@ -1,7 +1,8 @@
 """Compliance and filing packs (design: report library and packs; like SCI's safety file).
 
 A compliance pack is one combined PDF: cover, contents, then each chosen section (register reports as at the pack's
-date, signed resolutions and minutes since `period_from`, and the current evidence of each requirement), every page
+date, the files on the parties and mandates in those registers (restricted ones only for people who may see party
+details), signed resolutions and minutes since `period_from`, and the current evidence of each requirement), every page
 stamped with the pack's title and page number. A filing pack (CIPC) is the same sections as separate PDFs in a zip
 file. Evidence that is not a PDF or a picture is left out of the combined PDF and named in the pack's notes (the zip
 holds the original file). A pack is stored as a Document and remembered with its choices, so it can be made again
@@ -25,7 +26,9 @@ SECTIONS = [
     ("beneficial", "Beneficial Ownership Register", "report"),
     ("organogram", "Ownership Organogram", "report"),
     ("mandates", "Mandates Register", "report"),
+    ("sureties", "Suretyship Register", "report"),
     ("resolutions", "Resolution Register", "report"),
+    ("register_files", "Register Files", "files"),
     ("signed_resolutions", "Signed Resolutions", "files"),
     ("signed_minutes", "Signed Minutes", "files"),
     ("evidence", "Current Evidence", "files"),
@@ -35,10 +38,14 @@ DEFAULTS = {Pack.COMPLIANCE: [k for k, _, _ in SECTIONS],
             Pack.FILING: ["beneficial", "securities", "directors"]}
 
 
-def _files(key, company, as_at, period_from):
+def _files(key, company, as_at, period_from, can_see_details=True):
     """[(title, Document)] for a files section."""
     from cadence.models import MinutesVersion, Resolution
 
+    if key == "register_files":
+        from compliance import attachments
+
+        return attachments.for_pack(company, as_at, can_see_details)
     if key == "signed_resolutions":
         qs = Resolution.objects.filter(company=company, status=Resolution.SIGNED, pdf__isnull=False,
                                        signed_at__date__gte=period_from, signed_at__date__lte=as_at)
@@ -107,7 +114,7 @@ def _parts(key, company, as_at, period_from, notes, can_see_details):
     if kind == "report":
         return [(SECTION_TITLES[key], _report_pdf(key, company, as_at, can_see_details), None)]
     out = []
-    for title, doc in _files(key, company, as_at, period_from):
+    for title, doc in _files(key, company, as_at, period_from, can_see_details):
         ctype = (doc.content_type or "").lower()
         name = doc.original_name.lower()
         data = None
@@ -252,7 +259,10 @@ def make(company, *, kind, title, as_at, period_from, sections, separate_files=F
         name, ctype = f"{title}.pdf", "application/pdf"
     upload = ContentFile(data, name=name.replace("/", "-"))
     upload.content_type = ctype
-    doc = documents.store(upload, title=title, user=user, node=company, section="pack")
+    # a pack holding restricted files (ID copies ...) is itself restricted
+    restricted = "register_files" in sections and can_see_details and any(
+        d.restricted for _, d in _files("register_files", company, as_at, period_from, can_see_details))
+    doc = documents.store(upload, title=title, user=user, node=company, section="pack", restricted=restricted)
     return Pack.objects.create(company=company, kind=kind, title=title, as_at=as_at, period_from=period_from,
                                sections=sections, separate=separate_files, document=doc, notes=notes,
                                created_by=user)
