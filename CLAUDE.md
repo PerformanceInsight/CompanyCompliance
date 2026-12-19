@@ -192,7 +192,11 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   cancels the seller's certificates (CANCELLED copy = next document version), withdraws drafts, and prepares drafts
   for the buyer and the seller's balance with the latest certificate's signatories. PDF: guilloche border, microtext,
   background from the code, QR to the public `/verify/<schema>/<code>/` (face details + valid/cancelled only);
-  Check a Certificate matches an uploaded PDF by SHA-256. Never deleted.
+  Check a Certificate matches an uploaded PDF by SHA-256. Replacing old paper certificates: To Certify shows the
+  paper numbers typed on the register (`paper_numbers`); `replaces_paper` needs an authorising resolution
+  (`ShareCertificate.resolution`, or Draft the Authorising Resolution Now = `draft_replacement_resolution`); signing
+  waits until it is signed (signatories emailed then); optional scan of the old certificate kept with it; the PDF
+  says "Replaces certificate No. N, which is cancelled". Never deleted.
 
 ## Zoho Sign (`cadence/zoho_sign.py`, `SignRequest`)
 

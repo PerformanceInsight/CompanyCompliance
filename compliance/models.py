@@ -517,6 +517,11 @@ class ShareCertificate(models.Model):
     transaction = models.ForeignKey(ShareTransaction, null=True, blank=True, on_delete=models.PROTECT,
                                     related_name="certificates", help_text="The issue or transfer it is for.")
     restriction = models.TextField("restriction on transfer", blank=True)
+    replaces_paper = models.CharField("replaces paper certificates", max_length=200, blank=True,
+                                      help_text="Numbers of the old paper certificates this one replaces (cancelled).")
+    resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.PROTECT,
+                                   related_name="share_certificates",
+                                   help_text="Authorises replacing the paper certificates. Signing waits for it.")
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT)
     issued_on = models.DateField(null=True, blank=True)
     code = models.CharField("verification code", max_length=24, unique=True, editable=False)
@@ -554,6 +559,10 @@ class ShareCertificate(models.Model):
     @property
     def code_display(self):
         return "-".join(self.code[i:i + 4] for i in range(0, len(self.code), 4))
+
+    @property
+    def waiting_for_resolution(self):
+        return self.resolution_id is not None and self.resolution.status != "signed"
 
     def signatories(self):
         return [(self.signatory_1, self.capacity_1, self.signed_1), (self.signatory_2, self.capacity_2, self.signed_2)]

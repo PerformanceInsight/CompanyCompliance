@@ -375,7 +375,10 @@ def render(cert, schema=None):
         r.drawOn(c, W / 2 - 280, y - rh)
         y -= rh + 8
     issued = date_format(cert.issued_on, "j F Y") if cert.issued_on else "–"
-    g = Paragraph(f"Issued on {issued} under the authority of the board of directors.", small)
+    line = f"Issued on {issued} under the authority of the board of directors."
+    if cert.replaces_paper:
+        line += f" Replaces certificate No. {escape(cert.replaces_paper)}, which is cancelled."
+    g = Paragraph(line, small)
     _, gh = g.wrap(560, 40)
     g.drawOn(c, W / 2 - 280, y - gh)
 

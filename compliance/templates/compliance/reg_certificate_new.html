@@ -3,7 +3,7 @@
 <div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:certificates' %}">Share Certificates</a></div>
 <h1>Prepare Share Certificate</h1>
 <p class="sub">{{ row.holder }} · {{ row.share_class }} · {{ row.shares }} of {{ row.held }} shares not on a certificate yet</p>
-<div class="card" style="max-width:640px"><form method="post" class="form">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<div class="card" style="max-width:640px"><form method="post" class="form" enctype="multipart/form-data">{% csrf_token %}{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}
 {% for f in form %}{% include "cadence/_field.html" %}{% endfor %}
 <p class="small muted">Both signatories get an email and sign in the app. The certificate is numbered and stored as a PDF once the second one signs.</p>
 <div class="row"><button class="btn">Prepare</button><a class="btn ghost" href="{% url 'compliance:certificates' %}">Cancel</a></div></form></div>

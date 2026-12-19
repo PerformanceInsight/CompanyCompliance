@@ -73,8 +73,26 @@ def outstanding(company):
                 company=company, to_party_id=p, share_class_id=c)).order_by(
                 "-date", "-id").first()
             rows.append({"holder": parties[p], "share_class": classes[c], "held": n, "covered": cov[(p, c)],
-                         "shares": n - cov[(p, c)], "transaction": last})
+                         "shares": n - cov[(p, c)], "transaction": last, "paper": paper_numbers(company, p, c)})
     return sorted(rows, key=lambda r: (r["holder"].name.lower(), r["share_class"].name.lower()))
+
+
+def paper_numbers(company, party_id, class_id):
+    """Certificate numbers typed on the register for shares into this holding that this app did not issue: the old
+    paper certificates a new certificate replaces."""
+    ours = {f"{n:04d}" for n in ShareCertificate.objects.filter(company=company).exclude(number=None).values_list(
+        "number", flat=True)}
+    replaced = set()
+    for text in ShareCertificate.objects.filter(company=company, holder_id=party_id, share_class_id=class_id).exclude(
+            replaces_paper="").exclude(status=ShareCertificate.WITHDRAWN).values_list("replaces_paper", flat=True):
+        replaced |= {x.strip() for x in text.split(",")}
+    out = []
+    for n in registers.effective(ShareTransaction.objects.filter(
+            company=company, to_party_id=party_id, share_class_id=class_id)).exclude(certificate="").order_by(
+            "date", "id").values_list("certificate", flat=True):
+        if n not in ours and n not in replaced and n not in out:
+            out.append(n)
+    return out
 
 
 def signatories(company, at=None):
@@ -106,8 +124,10 @@ def next_number(company):
 # ---------------------------------------------------------------- prepare, sign, withdraw
 
 @transaction.atomic
-def prepare(company, *, holder, share_class, shares, signers, restriction="", user=None, account=None):
-    """A draft certificate waiting for two signatures. `signers` = two Person objects from `signatories`."""
+def prepare(company, *, holder, share_class, shares, signers, restriction="", user=None, account=None,
+            replaces_paper="", resolution=None):
+    """A draft certificate waiting for two signatures. `signers` = two Person objects from `signatories`. Replacing
+    paper certificates needs a resolution authorising it; the signatories sign once it is signed."""
     allowed = dict((p.pk, cap) for p, cap in signatories(company))
     if len(signers) != 2 or signers[0].pk == signers[1].pk:
         raise ValidationError("Choose two different signatories.")
@@ -116,6 +136,11 @@ def prepare(company, *, holder, share_class, shares, signers, restriction="", us
             raise ValidationError(f"{s} is not a director or the company secretary with a login.")
     if share_class.company_id != company.pk:
         raise ValidationError("Choose a share class of this company.")
+    if replaces_paper.strip() and resolution is None:
+        raise ValidationError("Replacing paper certificates needs a resolution that authorises it.")
+    if resolution is not None and (resolution.company_id != company.pk
+                                   or resolution.status in ("withdrawn", "failed", "lapsed")):
+        raise ValidationError("Choose a resolution of this company that is still open or signed.")
     row = next((r for r in outstanding(company) if r["holder"].pk == holder.pk
                 and r["share_class"].pk == share_class.pk), None)
     if row is None:
@@ -124,10 +149,11 @@ def prepare(company, *, holder, share_class, shares, signers, restriction="", us
         raise ValidationError(f"{holder} has {row['shares']} {share_class} without a certificate.")
     cert = ShareCertificate.objects.create(
         company=company, share_class=share_class, holder=holder, shares=shares, transaction=row["transaction"],
-        restriction=restriction.strip(), code=new_code(), created_by=user,
+        restriction=restriction.strip(), replaces_paper=replaces_paper.strip()[:200], resolution=resolution,
+        code=new_code(), created_by=user,
         signatory_1=signers[0], capacity_1=allowed[signers[0].pk],
         signatory_2=signers[1], capacity_2=allowed[signers[1].pk])
-    if account is not None:
+    if account is not None and not cert.waiting_for_resolution:
         transaction.on_commit(lambda: _in(account, ask_to_sign, cert, account))
     return cert
 
@@ -156,7 +182,7 @@ def ask_to_sign(cert, account, people=None):
 
 
 def can_sign(cert, person):
-    return cert.status == ShareCertificate.DRAFT and person is not None and any(
+    return cert.status == ShareCertificate.DRAFT and not cert.waiting_for_resolution and person is not None and any(
         p.pk == person.pk and not signed for p, _, signed in cert.signatories())
 
 
@@ -165,6 +191,8 @@ def sign(cert, person, ip=None, user=None):
     cert = ShareCertificate.objects.select_for_update().get(pk=cert.pk)
     if cert.status != ShareCertificate.DRAFT:
         raise ValidationError("This certificate is not waiting for signatures.")
+    if cert.waiting_for_resolution:
+        raise ValidationError("The resolution authorising this certificate is not signed yet.")
     now = timezone.now()
     if cert.signatory_1_id == getattr(person, "pk", None) and not cert.signed_1:
         cert.signed_1, cert.ip_1 = now, ip
@@ -290,7 +318,12 @@ def _prepare_follow_ons(t, user=None):
 
 
 def resolution_signed(res, user=None):
-    """The resolution approving share entries was signed: they take effect now, so certificates follow."""
+    """The resolution approving share entries was signed: they take effect now, so certificates follow. Certificates
+    waiting for it (replacing paper ones) go to their signatories."""
+    account = getattr(connection, "tenant", None)
+    if getattr(account, "schema_name", "public") != "public":
+        for cert in res.share_certificates.filter(status=ShareCertificate.DRAFT):
+            transaction.on_commit(lambda cert=cert: _in(account, ask_to_sign, cert, account))
     for t in res.share_transactions.select_related("company", "share_class", "from_party", "to_party").order_by(
             "date", "id"):
         on_transaction(t, user)
@@ -318,11 +351,28 @@ def connect():
 
     def after(sender, instance, created, raw=False, **kwargs):
         if not raw and instance.status == Resolution.SIGNED and getattr(instance, "_was_status", None) \
-                != Resolution.SIGNED and instance.share_transactions.exists():
+                != Resolution.SIGNED and (instance.share_transactions.exists()
+                                          or instance.share_certificates.exists()):
             resolution_signed(instance, get_current_user())
 
     pre_save.connect(before, sender=Resolution, dispatch_uid="certificates_resolution_before", weak=False)
     post_save.connect(after, sender=Resolution, dispatch_uid="certificates_resolution_signed", weak=False)
+
+
+def draft_replacement_resolution(company, holder, share_class, shares, paper, person=None):
+    """A written board resolution authorising new certificates in place of old paper ones."""
+    from cadence import resolutions
+    from cadence.models import MeetingType
+
+    board = MeetingType.objects.filter(company=company, body=MeetingType.BOARD).order_by("id").first()
+    if board is None:
+        raise ValidationError("This company has no board meeting type for the resolution (Admin › Meeting Types).")
+    title = f"Replacement of share certificate No. {paper} of {holder}"
+    wording = (f"RESOLVED THAT share certificate No. {paper} issued to {holder} for {shares:,} {share_class} be "
+               f"cancelled and replaced by a new share certificate for the same shares, signed by two directors or "
+               f"a director and the company secretary, and that the securities register record the replacement.")
+    return resolutions.new(company=company, meeting_type=board, kind="ordinary", title=title, wording=wording,
+                           person=person)
 
 
 def find(code):

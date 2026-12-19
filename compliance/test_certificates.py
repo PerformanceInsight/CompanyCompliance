@@ -310,3 +310,47 @@ class ApprovalTests(CertificateBase):
         self.back()
         self.ordinary.refresh_from_db()
         self.assertEqual(self.ordinary.authorised, 2000)
+
+
+class PaperCertificateTests(CertificateBase):
+    def test_reissuing_old_paper_certificates(self):
+        from compliance import registers
+
+        old = registers.record(ShareTransaction(company=self.company, share_class=self.ordinary, date=date(2015, 3, 3),
+                                                kind=ShareTransaction.ISSUE, to_party=self.trust, shares=205,
+                                                certificate="3", prior_record=True))
+        row = certificates.outstanding(self.company)[0]
+        self.assertEqual((row["shares"], row["paper"]), (205, ["3"]))
+        c = self.web()
+        url = f"/compliance/registers/certificates/new/?holder={self.trust.pk}&class={self.ordinary.pk}"
+        self.assertContains(c.get(url), 'value="3"')                           # prefilled
+        post = {"shares": "205", "signatory_1": self.me.pk, "signatory_2": self.thandi.pk, "replaces_paper": "3",
+                "restriction": ""}
+        self.assertContains(c.post(url, post), "needs an authorising resolution")
+        c.post(url, {**post, "draft_resolution": "on",
+                     "old_scan": SimpleUploadedFile("old.pdf", b"%PDF-1.4 scan", content_type="application/pdf")})
+        self.back()
+        cert = ShareCertificate.objects.get()
+        self.assertEqual(cert.replaces_paper, "3")
+        self.assertEqual(cert.resolution.title, "Replacement of share certificate No. 3 of Kruger Family Trust")
+        self.assertEqual(Document.objects.filter(section="old certificate", attached_id=str(cert.pk)).count(), 1)
+        self.assertEqual(mail.outbox, [])                                        # not yet: resolution unsigned
+        with self.assertRaises(ValidationError):
+            certificates.sign(cert, self.me)
+        res = cert.resolution
+        res.status, res.number = "signed", "RES-2026-002"
+        with self.captureOnCommitCallbacks(execute=True):
+            res.save()
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ["johann@simpology.test", "thandi@simpology.test"])
+        cert.refresh_from_db()
+        certificates.sign(cert, self.me)
+        certificates.sign(cert, self.thandi)
+        cert.refresh_from_db()
+        self.assertEqual(cert.number, 4)                                         # after the paper numbers
+        self.assertIn("Replaces certificate No. 3, which is cancelled.", self.text(cert.document))
+        old.refresh_from_db()
+        self.assertEqual(old.certificate, "3")                                   # the register keeps the old number
+        self.assertEqual(certificates.outstanding(self.company), [])
+        c = self.web()
+        self.assertContains(c.get(f"/compliance/registers/certificates/{cert.pk}/"), "Scan of the old certificate")
+        self.back()

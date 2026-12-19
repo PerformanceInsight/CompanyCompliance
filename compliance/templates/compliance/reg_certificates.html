@@ -3,9 +3,9 @@
 {% include "compliance/_reg_head.html" with title="Share Certificates" sub="from the securities register" %}
 {% if not signers %}<div class="msg warning">Nobody can sign certificates yet. Two signatories are needed: directors or the company secretary on the <a href="{% url 'compliance:directors' %}">Directors register</a> who are linked to a person with a login.</div>{% endif %}
 <h2>To Certify</h2>
-<p class="small muted">Holdings on the register that no certificate covers yet: new issues, transfers in and balances after a transfer out.</p>
+<p class="small muted">Holdings on the register that no certificate from this app covers yet: new issues, transfers in, balances after a transfer out, and holdings from earlier records whose paper certificates are to be replaced.</p>
 <div class="tbl"><table class="stack"><thead><tr><th>Shareholder</th><th>Class</th><th>Holding</th><th>On Certificates</th><th>To Certify</th><th>Latest Entry</th><th></th></tr></thead><tbody>
-{% for r in outstanding %}<tr><td><b>{{ r.holder }}</b></td><td>{{ r.share_class }}</td><td class="num">{{ r.held }}</td><td class="num">{{ r.covered }}</td><td class="num"><b>{{ r.shares }}</b></td><td>{% if r.transaction %}{{ r.transaction.get_kind_display }} {{ r.transaction.date|date:"j M Y" }}{% if r.transaction.certificate %} · paper No. {{ r.transaction.certificate }}{% endif %}{% else %}–{% endif %}</td>
+{% for r in outstanding %}<tr><td><b>{{ r.holder }}</b></td><td>{{ r.share_class }}</td><td class="num">{{ r.held }}</td><td class="num">{{ r.covered }}</td><td class="num"><b>{{ r.shares }}</b></td><td>{% if r.transaction %}{{ r.transaction.get_kind_display }} {{ r.transaction.date|date:"j M Y" }}{% else %}–{% endif %}{% if r.paper %}<div class="small muted">Replaces paper No. {{ r.paper|join:", " }}</div>{% endif %}</td>
 <td class="btns">{% if perms.compliance.add_sharecertificate and signers|length > 1 %}<a class="btn sm" href="{% url 'compliance:certificate_new' %}?holder={{ r.holder.pk }}&class={{ r.share_class.pk }}">Prepare Certificate</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="7" class="muted">Every holding has a certificate.</td></tr>{% endfor %}</tbody></table></div>
 <div class="between" style="margin-top:18px"><h2 style="margin:0">Certificates</h2><a class="btn ghost" href="{% url 'compliance:certificate_check' %}">Check a Certificate</a></div>

@@ -9,6 +9,8 @@
   <div><b>Shareholder</b>{{ cert.holder }}</div>
   <div><b>Shares</b>{{ cert.shares }} {{ cert.share_class }}</div>
   <div><b>Register Entry</b>{% if cert.transaction %}{{ cert.transaction.get_kind_display }} on {{ cert.transaction.date|date:"j M Y" }}{% else %}–{% endif %}</div>
+  <div><b>Replaces</b>{% if cert.replaces_paper %}Paper certificate No. {{ cert.replaces_paper }} (cancelled){% else %}–{% endif %}{% for d in old_scans %}<div class="small"><a href="{% url 'document' d.pk %}?inline=1" target="_blank">Scan of the old certificate</a></div>{% endfor %}</div>
+  <div><b>Authorising Resolution</b>{% if cert.resolution %}<a href="{% url 'cadence:resolution' cert.resolution.pk %}">{{ cert.resolution.number|default:cert.resolution.title }}</a>{% if cert.waiting_for_resolution %} <span class="pill soon">{{ cert.resolution.get_status_display }}: signing waits for it</span>{% endif %}{% else %}–{% endif %}</div>
   <div><b>Verification Code</b><code>{{ cert.code_display }}</code></div>
 </div>{% if cert.restriction %}<p class="small" style="margin:12px 0 0"><b class="muted">Restriction on Transfer</b><br>{{ cert.restriction }}</p>{% endif %}</div>
 <h2>Signatures</h2>
@@ -16,6 +18,7 @@
 <tr><td>{{ cert.signatory_1.name }}</td><td>{{ cert.capacity_1 }}</td><td>{% if cert.signed_1 %}{{ cert.signed_1|date:"j M Y H:i" }}{% if cert.ip_1 %} <span class="small muted">from {{ cert.ip_1 }}</span>{% endif %}{% else %}<span class="pill soon">Not yet</span>{% endif %}</td></tr>
 <tr><td>{{ cert.signatory_2.name }}</td><td>{{ cert.capacity_2 }}</td><td>{% if cert.signed_2 %}{{ cert.signed_2|date:"j M Y H:i" }}{% if cert.ip_2 %} <span class="small muted">from {{ cert.ip_2 }}</span>{% endif %}{% else %}<span class="pill soon">Not yet</span>{% endif %}</td></tr>
 </tbody></table></div>
+{% if cert.status == 'draft' and cert.waiting_for_resolution %}<div class="msg info" style="margin-top:14px">The signatories can sign once the authorising resolution is signed; they get an email then.</div>{% endif %}
 {% if cert.status == 'draft' %}<div class="grid g2" style="margin-top:14px">
 {% if can_sign %}<form method="post" class="card" data-busy="Signing…">{% csrf_token %}<input type="hidden" name="action" value="sign">
 <p style="margin-top:0"><b>Sign this certificate</b></p><p class="small muted">Open the specimen and check the details first. By signing you confirm, as a person the board authorised, that {{ cert.holder }} holds these shares. Your name, the time and your IP address are kept (Companies Act s51(2): electronic signature).</p>

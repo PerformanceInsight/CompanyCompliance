@@ -10,6 +10,7 @@ import hashlib
 
 from django import forms
 from django.contrib import messages
+from django.db import transaction
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -35,13 +36,26 @@ class PrepareForm(forms.Form):
     shares = forms.IntegerField(min_value=1)
     signatory_1 = forms.ModelChoiceField(queryset=Person.objects.none(), label="First signatory")
     signatory_2 = forms.ModelChoiceField(queryset=Person.objects.none(), label="Second signatory")
+    replaces_paper = forms.CharField(label="Replaces paper certificates", required=False, max_length=200,
+                                     help_text="Numbers of the old certificates for these shares, e.g. 3, 7. They "
+                                               "are printed as cancelled on the new one.")
+    resolution = forms.ModelChoiceField(queryset=None, required=False, label="Authorising resolution",
+                                        help_text="Needed when the certificate replaces paper ones.")
+    draft_resolution = forms.BooleanField(required=False, label="Draft the authorising resolution now",
+                                          help_text="A written board resolution to replace the paper certificates. "
+                                                    "The signatories sign once it is signed.")
+    old_scan = forms.FileField(label="Scan of the old certificates", required=False,
+                               help_text="Optional: kept with the new certificate.")
     restriction = forms.CharField(label="Restriction on transfer", required=False,
                                   widget=forms.Textarea(attrs={"rows": 3}),
                                   help_text="Printed on the certificate (Companies Act s51(1)(a)). A private "
                                             "company's MOI restricts transfers; leave empty if there is none.")
 
-    def __init__(self, *args, people, **kwargs):
+    def __init__(self, *args, people, company, **kwargs):
         super().__init__(*args, **kwargs)
+        from compliance.forms import _resolutions
+
+        self.fields["resolution"].queryset = _resolutions(company)
         qs = Person.objects.filter(pk__in=[p.pk for p, _ in people])
         self.fields["signatory_1"].queryset = qs
         self.fields["signatory_2"].queryset = qs
@@ -49,6 +63,16 @@ class PrepareForm(forms.Form):
         label = lambda p: f"{p.name} ({caps.get(p.pk, '')})"  # noqa: E731
         self.fields["signatory_1"].label_from_instance = label
         self.fields["signatory_2"].label_from_instance = label
+
+    def clean(self):
+        data = super().clean()
+        if data.get("resolution") and data.get("draft_resolution"):
+            self.add_error("draft_resolution", "A resolution is already chosen.")
+        elif (data.get("replaces_paper") or "").strip() and not (data.get("resolution")
+                                                                 or data.get("draft_resolution")):
+            self.add_error("resolution", "Replacing paper certificates needs an authorising resolution: choose it or "
+                                         "tick Draft the Authorising Resolution Now.")
+        return data
 
 
 @module_view
@@ -79,17 +103,38 @@ def certificate_new(request):
     people = certificates.signatories(company)
     defaults = certificates.default_signers(company) or [p for p, _ in people[:2]]
     last = ShareCertificate.objects.filter(company=company).order_by("-id").first()
-    initial = {"shares": row["shares"], "restriction": last.restriction if last else certificates.DEFAULT_RESTRICTION}
+    initial = {"shares": row["shares"], "replaces_paper": ", ".join(row["paper"]), "restriction": last.restriction if last else certificates.DEFAULT_RESTRICTION}
     if len(defaults) == 2:
         initial.update(signatory_1=defaults[0], signatory_2=defaults[1])
-    form = PrepareForm(request.POST or None, people=people, initial=initial)
+    form = PrepareForm(request.POST or None, request.FILES or None, people=people, company=company,
+                       initial=initial)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         try:
-            cert = certificates.prepare(company, holder=holder, share_class=share_class, shares=d["shares"],
-                                        signers=[d["signatory_1"], d["signatory_2"]], restriction=d["restriction"],
-                                        user=request.user, account=request.account)
-            messages.success(request, "Prepared. The two signatories have been asked to sign it.")
+            with transaction.atomic():
+                res = d.get("resolution")
+                if d.get("draft_resolution"):
+                    from cadence import resolutions
+
+                    if not resolutions.can_create(request.user, company):
+                        raise ValidationError("You may not start resolutions here.")
+                    res = certificates.draft_replacement_resolution(company, holder, share_class, d["shares"],
+                                                                    d["replaces_paper"], _person(request.user))
+                cert = certificates.prepare(company, holder=holder, share_class=share_class, shares=d["shares"],
+                                            signers=[d["signatory_1"], d["signatory_2"]],
+                                            restriction=d["restriction"], user=request.user, account=request.account,
+                                            replaces_paper=d["replaces_paper"], resolution=res)
+                if d.get("old_scan"):
+                    from records import documents
+
+                    documents.store(d["old_scan"], title=f"Old certificate {d['replaces_paper'] or ''} (scan): "
+                                                         f"{holder}", user=request.user, node=company, attached_to=cert,
+                                    section="old certificate")
+            if cert.waiting_for_resolution:
+                messages.success(request, f"Prepared. The signatories are asked to sign once resolution "
+                                          f"\u201c{cert.resolution.title}\u201d is signed.")
+            else:
+                messages.success(request, "Prepared. The two signatories have been asked to sign it.")
             return redirect("compliance:certificate", cert.pk)
         except ValidationError as exc:
             form.add_error(None, exc.messages)
@@ -123,7 +168,10 @@ def certificate(request, pk):
         except ValidationError as exc:
             messages.error(request, " ".join(exc.messages))
         return redirect("compliance:certificate", cert.pk)
+    from records import documents
+
     return _page(request, "compliance/reg_certificate.html", "certificates", cert.company, cert=cert,
+                 old_scans=documents.for_record(cert).filter(section="old certificate"),
                  can_sign=certificates.can_sign(cert, person),
                  verify=certificates.verify_url(request.account.schema_name, cert.code))
 
