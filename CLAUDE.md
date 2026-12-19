@@ -76,6 +76,16 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Audit (`records/audit.py`, `AuditEvent` append-only): signals log every change in `AUDITED_APPS`; hidden values
   (rates) log the field name only.
 
+## Sending the agenda (`cadence/services.py`: `send`, `deliver`)
+
+- Finalise and Send / Approve / Send Agenda Update only save the `AgendaVersion` (`delivery` pending) and answer;
+  the calendar invite (Zoho/Microsoft) and the emails go out in a thread after the commit (`queue_delivery`), one
+  version at a time per meeting (meeting row locked to claim it). The worker and daily jobs send versions left
+  waiting over a minute (`deliver_waiting`) and mark one stuck "going out" 15 minutes as Failed (Send Again on the
+  meeting page). Tests send straight away (`DELIVER_IN_BACKGROUND` is off under `manage.py test`).
+- Slow buttons: put `data-busy="Sending…"` on the form (script in `core/base.html`): the button shows the text with
+  a spinner and can't be pressed twice.
+
 ## Recording, transcripts and minutes (`cadence/recording.py`, `transcribe.py`, `minutes.py`, `minutes_views.py`)
 
 - Recording only in the app, no extra window: for whoever runs a recorded meeting, `room.room` serves

@@ -4,19 +4,25 @@ Views only call these; every move is checked here, written to the audit history 
 and sends its emails. Lifecycle: Draft → (Awaiting approval) → Agenda sent → Room open → In progress → Closed, with
 Adjourned and Cancelled as side exits. Minutes follow in phase 4.
 """
+import logging
 import math
+import threading
 from datetime import timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
+from django_tenants.utils import tenant_context
 
 from cadence.models import (AgendaItem, AgendaVersion, Attendee, Item, ItemShare, Meeting, MeetingSeries,
                             TabledPoint, Topic)
 from org import rules
 from org.models import ImpactMatrix
+
+log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------- set-up
@@ -396,9 +402,8 @@ def send_back(m, user, note, request_account):
 
 @transaction.atomic
 def send(m, user, request_account):
-    """Send the agenda: version 1 with the invites, or a new version with "what changed" to everyone."""
-    from cadence import mail
-
+    """Send the agenda: version 1 with the invites, or a new version with "what changed" to everyone. The emails
+    and calendar invite go out after the page answers (`queue_delivery`)."""
     first = not m.agenda_versions.exists()
     if first:
         m.rules = m.meeting_type.snapshot()
@@ -410,17 +415,99 @@ def send(m, user, request_account):
     moved = bool(last) and (last.content.get("start") != content["start"]
                             or last.content.get("booked_minutes") != content["booked_minutes"])
     version = AgendaVersion.objects.create(meeting=m, number=(last.number + 1) if last else 1, content=content,
-                                           changes=changes, sent_by=user)
+                                           changes=changes, sent_by=user, moved=moved,
+                                           delivery=AgendaVersion.PENDING)
     m.status, m.agenda_changed = Meeting.SENT, False
     if moved:
         m.ics_sequence += 1
     m.save(update_fields=["status", "agenda_changed", "rules", "ics_sequence"])
-    calendar_sync(m, request_account, first=first, moved=moved)
-    if first:
-        mail.invitations(request_account, m)
-    else:
-        mail.agenda_updated(request_account, m, version, moved)
+    queue_delivery(m, request_account)
     return version
+
+
+# ---------------------------------------------------------------- delivery (emails and calendar invite)
+
+DELIVERY_GRACE = timedelta(minutes=1)      # the worker leaves a fresh version to the request's own thread
+DELIVERY_STUCK = timedelta(minutes=15)     # "going out" this long = the process stopped half-way
+
+
+def queue_delivery(m, request_account):
+    """The calendar invite (Zoho / Microsoft) and one email per attendee take seconds, so they go out after the
+    page has answered: in a thread once the save is committed. The worker catches anything a restart dropped
+    (`deliver_waiting`). With DELIVER_IN_BACKGROUND off (tests) it happens straight away."""
+    if not settings.DELIVER_IN_BACKGROUND:
+        deliver(m.pk, request_account)
+        return
+    meeting_id = m.pk
+    transaction.on_commit(lambda: _start_thread(meeting_id, request_account))
+
+
+def _start_thread(meeting_id, account):
+    def run():
+        try:
+            with tenant_context(account):
+                deliver(meeting_id, account)
+        except Exception:
+            log.exception("Sending the agenda of meeting %s failed", meeting_id)
+        finally:
+            connection.close()   # the thread's own connection
+
+    threading.Thread(target=run, name=f"agenda-{account.schema_name}-{meeting_id}", daemon=True).start()
+
+
+def deliver(meeting_id, account):
+    """Send every waiting agenda version of the meeting, oldest first: create or move the calendar event, then the
+    invitations (version 1) or "agenda updated" emails. One version at a time per meeting (the meeting row is
+    locked while one is claimed), so two threads never both send it or create two calendar events."""
+    from cadence import mail
+
+    while True:
+        with transaction.atomic():
+            m = Meeting.objects.select_for_update().get(pk=meeting_id)
+            if m.agenda_versions.filter(delivery=AgendaVersion.SENDING).exists():
+                return   # another thread is busy with this meeting; it picks up the rest
+            v = m.agenda_versions.filter(delivery=AgendaVersion.PENDING).order_by("number").first()
+            if v is None:
+                return
+            v.delivery, v.delivery_started = AgendaVersion.SENDING, timezone.now()
+            v.save(update_fields=["delivery", "delivery_started"])
+        try:
+            if m.status != Meeting.CANCELLED:   # cancelled before it went out: the cancel email says enough
+                first = v.number == 1
+                calendar_sync(m, account, first=first, moved=v.moved)
+                if first:
+                    mail.invitations(account, m)
+                else:
+                    mail.agenda_updated(account, m, v, v.moved)
+            v.delivery = AgendaVersion.DONE
+        except Exception:
+            log.exception("Sending agenda version %s of meeting %s failed", v.number, meeting_id)
+            v.delivery = AgendaVersion.FAILED
+        v.delivered = timezone.now()
+        v.save(update_fields=["delivery", "delivered"])
+
+
+def deliver_waiting(account):
+    """Worker catch-up: versions still waiting a minute after they were saved (the process restarted before its
+    thread ran) go out now; one stuck "going out" is marked Failed so the organiser sees it and can send again."""
+    now = timezone.now()
+    AgendaVersion.objects.filter(delivery=AgendaVersion.SENDING, delivery_started__lt=now - DELIVERY_STUCK).update(
+        delivery=AgendaVersion.FAILED, delivered=now)
+    waiting = (AgendaVersion.objects.filter(delivery=AgendaVersion.PENDING, sent__lt=now - DELIVERY_GRACE)
+               .values_list("meeting_id", flat=True).distinct())
+    for meeting_id in list(waiting):
+        deliver(meeting_id, account)
+
+
+def send_again(m, request_account):
+    """The organiser's Send Again after a failed delivery: the failed version goes out again (some people may
+    get it twice)."""
+    v = m.agenda_versions.filter(delivery=AgendaVersion.FAILED).order_by("-number").first()
+    if v is None:
+        raise ValidationError("Nothing is waiting to be sent again.")
+    v.delivery, v.delivered = AgendaVersion.PENDING, None
+    v.save(update_fields=["delivery", "delivered"])
+    queue_delivery(m, request_account)
 
 
 def calendar_sync(m, request_account, *, first=False, moved=False):

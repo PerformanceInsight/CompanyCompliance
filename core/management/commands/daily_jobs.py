@@ -12,6 +12,7 @@ from accounts.models import Account
 from core import licence
 from core import modules
 from cadence import recording, resolutions, transcribe, zoho_sign
+from cadence import services as cadence_services
 from compliance import services as compliance
 
 
@@ -31,6 +32,7 @@ class Command(BaseCommand):
                 if module.api_key:
                     licence.refresh(account, module.key, force=True)
             with tenant_context(account):
+                cadence_services.deliver_waiting(account)
                 deleted = recording.delete_expired()
                 transcribe.run_once()
                 zoho_sign.poll(account, force=True)

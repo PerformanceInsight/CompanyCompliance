@@ -75,6 +75,34 @@ document.addEventListener("click", function (e) {
 });
 </script>
 {% endif %}
+<script>
+/* A form with data-busy: once it is submitted its button shows that text and can't be pressed again, so a slow
+   request isn't sent twice. Back (page from the browser's cache) makes it pressable again. */
+document.addEventListener("submit", function (e) {
+  var f = e.target;
+  if (!f.hasAttribute || !f.hasAttribute("data-busy") || e.defaultPrevented) return;
+  if (f.dataset.sending) { e.preventDefault(); return; }
+  f.dataset.sending = "1";
+  var b = e.submitter || f.querySelector("button:not([type=button]), input[type=submit]");
+  if (b && b.name) { var h = document.createElement("input"); h.type = "hidden"; h.name = b.name; h.value = b.value; h.className = "busy-copy"; f.appendChild(h); }
+  setTimeout(function () {
+    f.querySelectorAll("button:not([type=button]), input[type=submit]").forEach(function (x) { x.disabled = true; });
+    if (b) { b.dataset.idle = b.tagName === "INPUT" ? b.value : b.textContent; b.setAttribute("aria-busy", "true");
+      if (b.tagName === "INPUT") b.value = f.dataset.busy; else b.textContent = f.dataset.busy; }
+  }, 0);
+});
+window.addEventListener("pageshow", function (e) {
+  if (!e.persisted) return;
+  document.querySelectorAll("form[data-sending]").forEach(function (f) {
+    delete f.dataset.sending;
+    f.querySelectorAll(".busy-copy").forEach(function (h) { h.remove(); });
+    f.querySelectorAll("button, input[type=submit]").forEach(function (x) {
+      x.disabled = false; x.removeAttribute("aria-busy");
+      if (x.dataset.idle !== undefined) { if (x.tagName === "INPUT") x.value = x.dataset.idle; else x.textContent = x.dataset.idle; delete x.dataset.idle; }
+    });
+  });
+});
+</script>
 {% include "core/_chip_select_js.html" %}
 {% include "core/_filtered_select_js.html" %}
 {% include "core/_datetime_js.html" %}

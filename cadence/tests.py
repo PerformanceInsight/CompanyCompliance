@@ -216,6 +216,75 @@ class SendingTests(Base):
         self.assertIn(f"UID:meeting-{m.pk}-{self.tenant.schema_name}@", ics[1])
         self.assertIn("/respond/%3Fr%3Daccepted", invite.body)
 
+    def test_finalise_answers_at_once_and_the_emails_go_out_after_commit(self):
+        """Finalise and Send only saves; the calendar invite and the emails go out in a thread after the commit."""
+        m = self.meeting()
+        started = []
+        with self.settings(DELIVER_IN_BACKGROUND=True), \
+                mock.patch("cadence.services._start_thread", side_effect=lambda mid, acc: started.append(mid)), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(services.submit(m, self.admin, self.tenant), "sent")
+            self.assertEqual(mail.outbox, [])
+        self.assertEqual(started, [m.pk])
+        v = m.agenda_versions.get()
+        self.assertEqual(v.delivery, AgendaVersion.PENDING)
+        services.deliver(m.pk, self.tenant)          # what the thread does
+        v.refresh_from_db()
+        self.assertEqual(v.delivery, AgendaVersion.DONE)
+        self.assertIsNotNone(v.delivered)
+        self.assertEqual({e.to[0] for e in mail.outbox}, {self.me.email, self.thandi.email})
+        services.deliver(m.pk, self.tenant)          # a second run sends nothing twice
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_delivery_waits_while_another_is_sending_and_the_worker_catches_up(self):
+        m = self.meeting()
+        with self.settings(DELIVER_IN_BACKGROUND=True), mock.patch("cadence.services._start_thread"):
+            services.submit(m, self.admin, self.tenant)
+        v = m.agenda_versions.get()
+        v.delivery = AgendaVersion.SENDING
+        v.delivery_started = timezone.now()
+        v.save()
+        v2 = AgendaVersion.objects.create(meeting=m, number=2, content=v.content, delivery=AgendaVersion.PENDING)
+        services.deliver(m.pk, self.tenant)
+        v2.refresh_from_db()
+        self.assertEqual((v2.delivery, len(mail.outbox)), (AgendaVersion.PENDING, 0))
+        # Worker: the stuck one fails after 15 minutes, the waiting one goes out once it is a minute old.
+        AgendaVersion.objects.filter(pk=v.pk).update(delivery_started=timezone.now() - timedelta(minutes=16))
+        AgendaVersion.objects.filter(pk=v2.pk).update(sent=timezone.now() - timedelta(minutes=2))
+        services.deliver_waiting(self.tenant)
+        v.refresh_from_db(), v2.refresh_from_db()
+        self.assertEqual((v.delivery, v2.delivery), (AgendaVersion.FAILED, AgendaVersion.DONE))
+        self.assertTrue(all(e.subject.startswith("Agenda updated") for e in mail.outbox))
+        # Send Again puts the failed one back.
+        services.send_again(m, self.tenant)
+        v.refresh_from_db()
+        self.assertEqual(v.delivery, AgendaVersion.DONE)
+
+    def test_cancelled_before_it_went_out_sends_no_invitations(self):
+        m = self.meeting()
+        with self.settings(DELIVER_IN_BACKGROUND=True), mock.patch("cadence.services._start_thread"):
+            services.submit(m, self.admin, self.tenant)
+            services.cancel(m, self.admin, "Postponed", self.tenant)
+        mail.outbox.clear()
+        services.deliver(m.pk, self.tenant)
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(m.agenda_versions.get().delivery, AgendaVersion.DONE)
+
+    def test_meeting_page_shows_sending_and_busy_button(self):
+        m = self.meeting()
+        c = self.web()
+        page = c.get(f"/meetings/{m.pk}/").content.decode()
+        self.assertIn('data-busy="Sending…"', page)
+        with self.settings(DELIVER_IN_BACKGROUND=True), mock.patch("cadence.services._start_thread"):
+            c.post(f"/meetings/{m.pk}/finalise/")
+        page = c.get(f"/meetings/{m.pk}/").content.decode()
+        self.assertIn("Sending the invitations", page)
+        self.assertEqual(c.get(f"/meetings/{m.pk}/send-state/").json(), {"busy": True})
+        self.back()
+        services.deliver(m.pk, self.tenant)
+        self.assertEqual(c.get(f"/meetings/{m.pk}/send-state/").json(), {"busy": False})
+        self.assertNotIn("Sending the invitations", c.get(f"/meetings/{m.pk}/").content.decode())
+
     def test_chair_approval(self):
         m = self.meeting(self.board_type, chair=self.thandi)
         self.assertEqual(services.submit(m, self.admin, self.tenant), "awaiting")

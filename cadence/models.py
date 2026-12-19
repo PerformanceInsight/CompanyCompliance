@@ -388,12 +388,22 @@ class AgendaItem(models.Model):
 
 
 class AgendaVersion(models.Model):
+    """One sent agenda. The emails and the calendar invite go out after the page answers (services.deliver), so
+    Finalise and Send doesn't keep the organiser waiting; `delivery` says how far that got."""
+
+    PENDING, SENDING, DONE, FAILED = "pending", "sending", "done", "failed"
+    DELIVERY = [(PENDING, "Waiting to go out"), (SENDING, "Going out"), (DONE, "Sent"), (FAILED, "Failed")]
+
     meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="agenda_versions")
     number = models.PositiveIntegerField()
     content = models.JSONField(default=dict, help_text="The agenda as sent: steps, numbered items, details.")
     changes = models.JSONField(default=list, blank=True, help_text="What changed since the version before.")
     sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     sent = models.DateTimeField(default=timezone.now)
+    moved = models.BooleanField(default=False, help_text="The date, time or length changed with this version.")
+    delivery = models.CharField(max_length=10, choices=DELIVERY, default=DONE)
+    delivery_started = models.DateTimeField(null=True, blank=True)
+    delivered = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "agenda version"
