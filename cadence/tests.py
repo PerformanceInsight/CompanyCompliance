@@ -390,6 +390,23 @@ class CalendarTests(Base):
                                       "b": "Join https://meeting.zoho.com/fbpg-wej-yka"})[0]
         self.assertEqual(found, "https://meeting.zoho.com/fbpg-wej-yka")
 
+    def test_one_start_button_opens_the_call_for_whoever_runs_the_meeting(self):
+        m = self.sent(venue=Meeting.TEAMS)      # FakeGraph not needed: a failed invite still sends the meeting
+        Meeting.objects.filter(pk=m.pk).update(
+            venue=Meeting.ZOHO, online_link="https://meet.zoho.com/lgwa-bbv-brf",
+            online_host_link="https://meeting.zoho.com/meeting/meeting-start?key=1032560176")
+        c = self.web()
+        page = c.get(f"/meetings/{m.pk}/").content.decode()
+        self.assertNotIn("Join Zoho Meeting", page)            # the runner goes through the room
+        self.assertNotIn("Start Zoho Meeting", page)
+        self.back()
+        services.open_room(Meeting.objects.get(pk=m.pk))
+        room = c.get(f"/meetings/{m.pk}/room/?in=1").content.decode()
+        self.assertEqual(room.count('<button class="btn lg">Meeting Starts Now</button>'), 1)
+        self.assertNotIn("Launch the Call", room)
+        self.assertIn("accounts.zoho.com/signin", room)       # Meeting Starts Now opens the call as host
+        self.assertIn("window.open(", room)
+
     def test_zoho_host_comes_from_the_sign_in_server(self):
         self.assertEqual(calendars._zoho_host("https://accounts.zoho.eu"), "zoho.eu")
         with self.assertRaises(calendars.CalendarError):
