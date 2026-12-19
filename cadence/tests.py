@@ -330,7 +330,8 @@ class CalendarTests(Base):
         calls = []
         event = {"uid": "U1", "etag": 7, "conference": "zmeeting", "description": "Agenda in the app",
                  "conference_data": {"meetingdata": {"meeting_id": "1074329242", "status": "needsAction",
-                                     "meeting_link": "https://meeting.zoho.eu/meeting/meeting-start?key=1074329242"}}}
+                                     "meeting_link": "https://meeting.zoho.eu/meeting/meeting-start?key=1074329242",
+                                     "join_url": "https://meet.zoho.eu/kq3x-abc-def"}}}
 
         def fake(method, url, *, data=None, form=None, headers=None):
             calls.append((method, url))
@@ -342,7 +343,8 @@ class CalendarTests(Base):
 
         with self.settings(ZOHO_CLIENT_ID="z", ZOHO_CLIENT_SECRET="s"), mock.patch.object(calendars, "_http", fake):
             m = self.sent(venue=Meeting.ZOHO)
-            self.assertEqual(m.online_link, "https://meeting.zoho.eu/join?key=1074329242")
+            self.assertEqual(m.online_link, "https://meet.zoho.eu/kq3x-abc-def")
+            self.assertEqual(m.online_host_link, "https://meeting.zoho.eu/meeting/meeting-start?key=1074329242")
             self.assertEqual(m.calendar_event_id, "CAL/U1")
             m.start += timedelta(hours=1)
             m.save()
@@ -353,6 +355,31 @@ class CalendarTests(Base):
         self.assertEqual(sent["description"], "Agenda in the app")
         self.assertEqual(sent["etag"], "7")
         self.assertTrue(put.startswith("https://calendar.zoho.eu/"))
+
+    def test_zoho_join_link_from_the_meeting_when_the_event_lacks_it(self):
+        CalendarConnection.objects.create(company=self.company, provider="zoho", token=calendars.encrypt("zrt"),
+                                          accounts_server="https://accounts.zoho.com")
+        start = "https://meeting.zoho.com/meeting/meeting-start?key=1074329242"
+
+        def fake(method, url, *, data=None, form=None, headers=None):
+            if "oauth" in url:
+                return {"access_token": "at"}
+            if url.endswith("/calendars"):
+                return {"calendars": [{"uid": "CAL"}]}
+            if url.endswith("/user.json"):
+                return {"userDetails": {"zsoid": 555, "primaryEmail": "sec@x.test"}}
+            if url == "https://meeting.zoho.com/api/v2/555/sessions/1074329242.json":
+                return {"session": {"joinLink": "https://meet.zoho.com/lgwa-bbv-brf", "startLink": start}}
+            return {"events": [{"uid": "U1", "etag": 1, "conference_data": {"meetingdata": {
+                "meeting_id": "1074329242", "meeting_link": start}}}]}
+
+        with self.settings(ZOHO_CLIENT_ID="z", ZOHO_CLIENT_SECRET="s"), mock.patch.object(calendars, "_http", fake):
+            m = self.sent(venue=Meeting.HYBRID_ZOHO, location="Board room")
+        self.assertEqual(m.online_link, "https://meet.zoho.com/lgwa-bbv-brf")
+        self.assertEqual(m.online_host_link, start)
+        # a short link anywhere in the event is used as is
+        self.assertEqual(calendars.Zoho.links({"x": [{"y": "Join: https://meet.zoho.eu/abcd-efg-hij now"}]})[0],
+                         "https://meet.zoho.eu/abcd-efg-hij")
 
     def test_zoho_host_comes_from_the_sign_in_server(self):
         self.assertEqual(calendars._zoho_host("https://accounts.zoho.eu"), "zoho.eu")

@@ -439,12 +439,13 @@ def calendar_sync(m, request_account, *, first=False, moved=False):
             m.calendar_event_id, m.calendar_provider = event_id, adapter.conn.provider
             if join:
                 m.online_link = join
+            m.online_host_link = getattr(adapter, "host_link", "")
         elif moved or first:
             adapter.move(m)
         m.calendar_error = ""
     except calendars.CalendarError as exc:
         m.calendar_error = str(exc)[:500]
-    m.save(update_fields=["calendar_event_id", "calendar_provider", "online_link", "calendar_error"])
+    m.save(update_fields=["calendar_event_id", "calendar_provider", "online_link", "online_host_link", "calendar_error"])
     return not m.calendar_error
 
 

@@ -180,6 +180,8 @@ class Meeting(models.Model):
     venue = models.CharField(max_length=15, choices=VENUES, default=ROOM)
     location = models.CharField("room or place", max_length=200, blank=True)
     online_link = models.URLField("online meeting link", max_length=1000, blank=True)
+    # Zoho Meeting's start link for the host (only the connected Zoho account can use it); Teams needs none
+    online_host_link = models.URLField(max_length=1000, blank=True, editable=False)
     calendar_provider = models.CharField(max_length=12, blank=True, editable=False)
     calendar_event_id = models.CharField(max_length=500, blank=True, editable=False)
     calendar_error = models.CharField(max_length=500, blank=True, editable=False)

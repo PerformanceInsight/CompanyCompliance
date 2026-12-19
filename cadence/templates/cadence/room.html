@@ -6,7 +6,7 @@
   {% if m.inquorate and not adjourn_rule and m.status == 'in_progress' %}<span class="pill expired">Discussion only: no decisions</span>{% endif %}
   {% if m.live and m.recording_on %}{% if run %}<span class="row" id="recUi" style="gap:6px"></span>{% elif m.status == 'in_progress' %}<span class="rec" id="recPill"{% if not rec.recording %} style="display:none"{% endif %}>Recording</span><span class="pill missing" id="recOff"{% if rec.recording %} style="display:none"{% endif %}>Not recording</span>{% endif %}{% endif %}
   {% if m.status == 'in_progress' %}<span class="clock" id="clk" data-s="{{ elapsed }}" title="Time since Meeting Starts Now"></span>{% endif %}
-  {% if m.online_link and m.live %}<a class="btn sm ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Join {% if m.provider == 'microsoft' %}Teams{% elif m.provider == 'zoho' %}Zoho Meeting{% else %}Online{% endif %}</a>{% endif %}
+  {% if m.online_link and m.live %}{% if run and m.online_host_link %}<a class="btn sm ghost" href="{{ m.online_host_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Start Zoho Meeting</a>{% else %}<a class="btn sm ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Join {% if m.provider == 'microsoft' %}Teams{% elif m.provider == 'zoho' %}Zoho Meeting{% else %}Online{% endif %}</a>{% endif %}{% endif %}
 </div>
 {% if not run and m.live %}<p class="small muted" style="margin-top:-8px">You are following along; the {% if m.secretary %}secretary{% else %}chair{% endif %} runs the room. This page updates by itself.</p>{% endif %}
 
@@ -14,7 +14,7 @@
 <div class="card" style="max-width:720px"><h2 style="margin-top:0">The Meeting Room Is Open</h2>
   <p>Opening the room doesn't start the meeting. When everyone is seated and connected, click <b>Meeting Starts Now</b>. Lateness and the meeting's length are measured from that moment.</p>
   {% if run %}<div class="row"><form method="post" action="{% url 'cadence:room_act' m.pk %}"{% if m.recording_on %} onsubmit="armRecording()"{% endif %}>{% csrf_token %}<input type="hidden" name="act" value="start"><button class="btn lg">Meeting Starts Now</button></form>
-  {% if m.online_link %}<a class="btn ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} Launch the Call</a>{% endif %}
+  {% if m.online_link %}<a class="btn ghost" href="{% if m.online_host_link %}{{ m.online_host_link }}{% else %}{{ m.online_link }}{% endif %}" target="_blank" rel="noopener">{% include "core/_icon.html" with n="video" %} {% if m.online_host_link %}Start Zoho Meeting{% else %}Launch the Call{% endif %}</a>{% endif %}
   </div>
   {% if m.recording_on %}<p class="small muted">Recording starts with the meeting. The browser asks once for the microphone{% if m.online_link %}; in Chrome or Edge it also asks which tab or window has the call, so tick “Share tab audio” to record the online attendees{% endif %}.</p>{% endif %}
   {% if m.online_link %}<p class="small muted">The call opens in its own window. The agenda and notes stay here.</p>{% endif %}{% else %}<p class="muted">Waiting for the chair to start the meeting.</p>{% endif %}
