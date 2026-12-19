@@ -1,0 +1,30 @@
+{% extends "core/base.html" %}{% block title %}Share Certificate{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:certificates' %}">Share Certificates</a></div>
+<div class="between"><div><h1>Share Certificate {{ cert.label }}</h1><p class="sub">{{ cert.company }} · {{ cert.holder }} · {{ cert.shares }} {{ cert.share_class }}
+ · {% if cert.status == 'issued' %}<span class="pill valid">Issued {{ cert.issued_on|date:"j M Y" }}</span>{% elif cert.status == 'draft' %}<span class="pill soon">Waiting for signatures</span>{% elif cert.status == 'cancelled' %}<span class="pill expired">Cancelled {{ cert.cancelled_on|date:"j M Y" }}</span>{% else %}<span class="pill missing">Withdrawn</span>{% endif %}</p></div>
+<div class="row"><a class="btn ghost" href="{% url 'compliance:certificate_pdf' cert.pk %}" target="_blank">{% if cert.document %}Certificate (PDF){% else %}Specimen (PDF){% endif %}</a></div></div>
+{% if cert.cancelled_reason %}<div class="msg {% if cert.status == 'cancelled' %}warning{% else %}info{% endif %}">{{ cert.cancelled_reason }}{% if cert.cancelled_by %} (register entry of {{ cert.cancelled_by.date|date:"j M Y" }}){% endif %}.</div>{% endif %}
+<div class="card"><div class="kv" style="margin-top:0">
+  <div><b>Shareholder</b>{{ cert.holder }}</div>
+  <div><b>Shares</b>{{ cert.shares }} {{ cert.share_class }}</div>
+  <div><b>Register Entry</b>{% if cert.transaction %}{{ cert.transaction.get_kind_display }} on {{ cert.transaction.date|date:"j M Y" }}{% else %}–{% endif %}</div>
+  <div><b>Replaces</b>{% if cert.replaces_paper %}Paper certificate No. {{ cert.replaces_paper }} (cancelled){% else %}–{% endif %}{% for d in old_scans %}<div class="small"><a href="{% url 'document' d.pk %}?inline=1" target="_blank">Scan of the old certificate</a></div>{% endfor %}</div>
+  <div><b>Authorising Resolution</b>{% if cert.resolution %}<a href="{% url 'cadence:resolution' cert.resolution.pk %}">{{ cert.resolution.number|default:cert.resolution.title }}</a>{% if cert.waiting_for_resolution %} <span class="pill soon">{{ cert.resolution.get_status_display }}: signing waits for it</span>{% endif %}{% else %}–{% endif %}</div>
+  <div><b>Verification Code</b><code>{{ cert.code_display }}</code></div>
+</div>{% if cert.restriction %}<p class="small" style="margin:12px 0 0"><b class="muted">Restriction on Transfer</b><br>{{ cert.restriction }}</p>{% endif %}</div>
+<h2>Signatures</h2>
+<div class="tbl"><table class="stack"><thead><tr><th>Signatory</th><th>Capacity</th><th>Signed</th></tr></thead><tbody>
+<tr><td>{{ cert.signatory_1.name }}</td><td>{{ cert.capacity_1 }}</td><td>{% if cert.signed_1 %}{{ cert.signed_1|date:"j M Y H:i" }}{% if cert.ip_1 %} <span class="small muted">from {{ cert.ip_1 }}</span>{% endif %}{% else %}<span class="pill soon">Not yet</span>{% endif %}</td></tr>
+<tr><td>{{ cert.signatory_2.name }}</td><td>{{ cert.capacity_2 }}</td><td>{% if cert.signed_2 %}{{ cert.signed_2|date:"j M Y H:i" }}{% if cert.ip_2 %} <span class="small muted">from {{ cert.ip_2 }}</span>{% endif %}{% else %}<span class="pill soon">Not yet</span>{% endif %}</td></tr>
+</tbody></table></div>
+{% if cert.status == 'draft' and cert.waiting_for_resolution %}<div class="msg info" style="margin-top:14px">The signatories can sign once the authorising resolution is signed; they get an email then.</div>{% endif %}
+{% if cert.status == 'draft' %}<div class="grid g2" style="margin-top:14px">
+{% if can_sign %}<form method="post" class="card" data-busy="Signing…">{% csrf_token %}<input type="hidden" name="action" value="sign">
+<p style="margin-top:0"><b>Sign this certificate</b></p><p class="small muted">Open the specimen and check the details first. By signing you confirm, as a person the board authorised, that {{ cert.holder }} holds these shares. Your name, the time and your IP address are kept (Companies Act s51(2): electronic signature).</p>
+<button class="btn">Sign Certificate</button></form>{% endif %}
+<div class="card">{% if perms.compliance.add_sharecertificate %}<form method="post" style="margin-bottom:10px">{% csrf_token %}<input type="hidden" name="action" value="remind"><button class="btn ghost sm">Remind Signatories</button></form>{% endif %}
+{% if perms.compliance.change_sharecertificate %}<form method="post" class="form">{% csrf_token %}<input type="hidden" name="action" value="withdraw"><label>Reason<input name="reason" maxlength="200" placeholder="Wrong signatory, details changed ..."></label><div><button class="btn danger sm">Withdraw</button></div></form>{% endif %}</div>
+</div>{% endif %}
+<p class="small muted">Anyone holding the certificate can check it by scanning its QR code, which opens <code>{{ verify }}</code>.</p>
+{% endblock %}

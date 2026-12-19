@@ -3,6 +3,7 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from compliance import certificate_views
 from core import password_reset as reset
 from core import two_factor as tf
 
@@ -29,6 +30,8 @@ urlpatterns = [
     path("forgot-password/sent/", reset.ForgotPasswordSent.as_view(), name="password_reset_done"),
     path("forgot-password/<uidb64>/<token>/", reset.SetNewPassword.as_view(), name="password_reset_confirm"),
     path("forgot-password/done/", reset.NewPasswordSet.as_view(), name="password_reset_complete"),
+    # public: what the QR code on a share certificate opens (no sign-in)
+    path("verify/<str:schema>/<str:code>/", certificate_views.verify, name="certificate_verify"),
     path("", include("core.urls")),
     path("", include("access.urls")),
     path("", include("org.urls")),

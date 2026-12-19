@@ -5,6 +5,7 @@
 <div class="tabs">
   <a href="{% url 'compliance:directors' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'directors' %}on{% endif %}">Directors</a>
   <a href="{% url 'compliance:shares' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'shares' %}on{% endif %}">Shareholders and Shares</a>
+  <a href="{% url 'compliance:certificates' %}" class="{% if tab == 'certificates' %}on{% endif %}">Share Certificates</a>
   <a href="{% url 'compliance:beneficial' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'beneficial' %}on{% endif %}">Beneficial Ownership</a>
   <a href="{% url 'compliance:organogram' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'organogram' %}on{% endif %}">Ownership Organogram</a>
   <a href="{% url 'compliance:mandates' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'mandates' %}on{% endif %}">Mandates</a>

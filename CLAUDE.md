@@ -163,7 +163,12 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Everything is dated, shown "as at" any day (`?at=`), nothing deleted: `DirectorEntry` (appointed / ceased; with an
   unsigned `resolution` it is pending and off the register until signed), `ShareTransaction` (issue / transfer /
   cancel; holdings = sum up to the day; `check_transaction` refuses a holding below zero on any later day and more
-  than `ShareClass.authorised`), `OwnershipLink` (owners of trusts and OUTSIDE companies only, dated %).
+  than `ShareClass.authorised`). Every issue/transfer needs an approving resolution on the screen (choose one, Draft the
+  Approving Resolution Now = written board resolution from `registers.draft_resolution`, or From Earlier Records
+  `prior_record`); with an unsigned resolution it is pending (`registers.effective` leaves it out of holdings, issued
+  and reports, but it still reserves shares in `check_transaction`), void once the resolution fails/lapses/is
+  withdrawn; signing the resolution makes it effective and certificates follow (`certificates.resolution_signed`).
+  Authorised/par/voting per class edited on `share_class_edit` (not below issued + pending issues), `OwnershipLink` (owners of trusts and OUTSIDE companies only, dated %).
 - Ownership: account companies from the securities register (voting classes only), others from links.
   `tree` walks upward (loops stop), effective % = product along a path, summed over paths; beneficial owners =
   natural persons >= rule `beneficial_ownership_percent` (5). Organogram = the same tree.
@@ -178,6 +183,20 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   described), in force from / ended; holders dated (natural persons, optional group A/B). With an unsigned resolution a
   mandate or holder is pending. End Mandate (`end_mandate`) also ends its holders. Account/reference numbers need
   `view_party_details`. Report key `mandates`, pack section, SA template `za_mandates_register`.
+- Share certificates (`ShareCertificate`, `compliance/certificates.py`, `certificate_pdf.py`, `certificate_views.py`,
+  Registers › Share Certificates): Companies Act s51 (company, holder, number and class, restriction on transfer, two
+  signatories the board authorised; electronic signatures allowed). Holdings no live certificate covers are To
+  Certify; Prepare picks two signatories (directors/alternates/secretary on the register with a login), each signs in
+  the app (time, IP); the second signature numbers it (per company, after the highest number used, paper numbers on
+  the register included) and stores the PDF as a Document. A new register line (post_save, `on_transaction`)
+  cancels the seller's certificates (CANCELLED copy = next document version), withdraws drafts, and prepares drafts
+  for the buyer and the seller's balance with the latest certificate's signatories. PDF: guilloche border, microtext,
+  background from the code, QR to the public `/verify/<schema>/<code>/` (face details + valid/cancelled only);
+  Check a Certificate matches an uploaded PDF by SHA-256. Replacing old paper certificates: To Certify shows the
+  paper numbers typed on the register (`paper_numbers`); `replaces_paper` needs an authorising resolution
+  (`ShareCertificate.resolution`, or Draft the Authorising Resolution Now = `draft_replacement_resolution`); signing
+  waits until it is signed (signatories emailed then); optional scan of the old certificate kept with it; the PDF
+  says "Replaces certificate No. N, which is cancelled". Never deleted.
 
 ## Zoho Sign (`cadence/zoho_sign.py`, `SignRequest`)
 

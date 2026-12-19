@@ -111,10 +111,15 @@ class ShareClassForm(forms.ModelForm):
 
 
 class TransactionForm(forms.ModelForm):
+    draft_resolution = forms.BooleanField(
+        label="Draft the approving resolution now", required=False,
+        help_text="Makes a written board resolution with this entry's details for you to circulate. The entry stays "
+                  "pending until it is signed.")
+
     class Meta:
         model = ShareTransaction
         fields = ["kind", "date", "share_class", "from_party", "to_party", "shares", "consideration", "certificate",
-                  "resolution", "note"]
+                  "resolution", "draft_resolution", "prior_record", "note"]
         widgets = {"date": DATE}
 
     def __init__(self, *args, company, **kwargs):
@@ -125,6 +130,18 @@ class TransactionForm(forms.ModelForm):
         self.fields["from_party"].queryset = parties
         self.fields["to_party"].queryset = parties
         self.fields["resolution"].queryset = _resolutions(company)
+        self.fields["resolution"].label = "Approving resolution"
+        self.fields["certificate"].label = "Paper certificate number"
+        self.fields["certificate"].help_text = "Only for certificates issued outside this app."
+
+    def clean(self):
+        data = super().clean()
+        if data.get("resolution") and data.get("draft_resolution"):
+            self.add_error("draft_resolution", "A resolution is already chosen.")
+        elif not (data.get("resolution") or data.get("draft_resolution") or data.get("prior_record")):
+            raise forms.ValidationError("Every issue and transfer needs an approving resolution: choose it, tick "
+                                        "Draft the Approving Resolution Now, or tick From Earlier Records.")
+        return data
 
 
 class LinkForm(forms.ModelForm):

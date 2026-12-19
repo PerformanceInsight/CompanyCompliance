@@ -8,6 +8,7 @@ import json
 from datetime import date
 
 from django.contrib import messages
+from django.db import transaction
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -21,7 +22,7 @@ from compliance.forms import (DirectorForm, HolderForm, LinkForm, MandateForm, P
 from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Pack, Party, ShareClass,
                                ShareTransaction)
 from compliance.views import _errors, _level, module_view
-from org.models import OrgNode
+from org.models import OrgNode, Person
 
 
 def _company(request):
@@ -139,18 +140,56 @@ def shares(request):
                 t = tx_form.save(commit=False)
                 t.company = company
                 try:
-                    registers.record(t, request.user)
-                    messages.success(request, f"Recorded: {t}.")
+                    with transaction.atomic():
+                        if tx_form.cleaned_data.get("draft_resolution"):
+                            from cadence import resolutions
+
+                            if not resolutions.can_create(request.user, company):
+                                raise ValidationError({"draft_resolution": "You may not start resolutions here."})
+                            registers.check_transaction(t)
+                            t.resolution = registers.draft_resolution(t, Person.for_user(request.user))
+                        registers.record(t, request.user)
+                    if t.pending:
+                        messages.success(request, f"Recorded as pending: {t}. It takes effect once resolution "
+                                                  f"\u201c{t.resolution.title}\u201d is signed.")
+                    else:
+                        messages.success(request, f"Recorded: {t}.")
                     return redirect("compliance:shares")
                 except ValidationError as exc:
                     _form_errors(tx_form, exc)
     at = _at(request)
     classes = [{"c": c, "issued": registers.issued(company, at, c)} for c in ShareClass.objects.filter(company=company)]
-    tx = ShareTransaction.objects.filter(company=company, date__lte=at).select_related(
+    tx = registers.effective(ShareTransaction.objects.filter(company=company, date__lte=at)).select_related(
         "share_class", "from_party", "to_party", "resolution").order_by("-date", "-id")
     return _page(request, "compliance/reg_shares.html", "shares", company, classes=classes,
                  holders=registers.holders(company, at), transactions=tx, class_form=class_form, tx_form=tx_form,
+                 pending=registers.pending_transactions(company),
                  show_tx=request.POST.get("form") == "tx", show_class=request.POST.get("form") == "class")
+
+
+@module_view
+def share_class_edit(request, pk):
+    """Authorised shares, par value and voting of a class, as in the MOI (changing them takes a special resolution
+    amending the MOI, filed with CIPC)."""
+    c = get_object_or_404(ShareClass.objects.select_related("company"), pk=pk)
+    _need(request, "compliance.change_shareclass")
+    form = ShareClassForm(request.POST or None, instance=c)
+    if request.method == "POST" and form.is_valid():
+        c = form.save(commit=False)
+        in_use = registers.issued(c.company, date.max, c) + sum(
+            t.shares for t in registers.pending_transactions(c.company).filter(share_class=c, kind=ShareTransaction.ISSUE))
+        if ShareClass.objects.filter(company=c.company, name__iexact=c.name).exclude(pk=c.pk).exists():
+            form.add_error("name", "There is already a class with this name.")
+        elif c.authorised is not None and c.authorised < in_use:
+            form.add_error("authorised", f"{in_use} shares are issued or waiting to be issued: authorised can't be "
+                                         f"less.")
+        else:
+            c.save()
+            messages.success(request, f"Saved {c}.")
+            return redirect("compliance:shares")
+    return _page(request, "compliance/reg_form.html", "shares", c.company, form=form, heading=f"{c}",
+                 note="As in the Memorandum of Incorporation. Changing the authorised shares needs a special "
+                      "resolution amending the MOI (Companies Act s36), filed with CIPC.")
 
 
 # ---------------------------------------------------------------- mandates

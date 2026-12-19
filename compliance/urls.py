@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import certificate_views as certs
 from . import register_views as reg
 from . import views
 
@@ -12,6 +13,12 @@ urlpatterns = [
     path("registers/directors/", reg.directors, name="directors"),
     path("registers/directors/<int:pk>/", reg.director_edit, name="director_edit"),
     path("registers/shares/", reg.shares, name="shares"),
+    path("registers/shares/classes/<int:pk>/", reg.share_class_edit, name="share_class_edit"),
+    path("registers/certificates/", certs.certificate_list, name="certificates"),
+    path("registers/certificates/new/", certs.certificate_new, name="certificate_new"),
+    path("registers/certificates/check/", certs.certificate_check, name="certificate_check"),
+    path("registers/certificates/<int:pk>/", certs.certificate, name="certificate"),
+    path("registers/certificates/<int:pk>/pdf/", certs.certificate_specimen, name="certificate_pdf"),
     path("registers/beneficial-ownership/", reg.beneficial, name="beneficial"),
     path("registers/organogram/", reg.organogram, name="organogram"),
     path("registers/mandates/", reg.mandates, name="mandates"),

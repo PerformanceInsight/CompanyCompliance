@@ -85,10 +85,27 @@ def check_director(entry):
 
 
 # ---------------------------------------------------------------- securities
+#
+# Every issue and transfer is approved by a resolution (the screens ask for one, unless the entry comes from the
+# company's earlier records). Until that resolution is signed the entry is pending: not in the holdings, the issued
+# total or the register. A pending entry still reserves its shares (no double sale, no issuing past the authorised
+# number); once its resolution fails, lapses or is withdrawn it is void.
+
+def effective(qs):
+    """Entries in force: no resolution, or a signed one."""
+    return qs.filter(Q(resolution__isnull=True) | Q(resolution__status="signed"))
+
+
+def pending_transactions(company):
+    from compliance.models import VOID_RESOLUTION
+
+    return ShareTransaction.objects.filter(company=company, resolution__isnull=False).exclude(
+        resolution__status="signed").exclude(resolution__status__in=VOID_RESOLUTION).select_related(
+        "share_class", "from_party", "to_party", "resolution").order_by("date", "id")
 
 def holdings(company, at, share_class=None):
     """{(party_id, class_id): shares} as at a day (only holdings above zero)."""
-    qs = ShareTransaction.objects.filter(company=company, date__lte=at)
+    qs = effective(ShareTransaction.objects.filter(company=company, date__lte=at))
     if share_class is not None:
         qs = qs.filter(share_class=share_class)
     out = defaultdict(int)
@@ -101,7 +118,7 @@ def holdings(company, at, share_class=None):
 
 
 def issued(company, at, share_class=None):
-    qs = ShareTransaction.objects.filter(company=company, date__lte=at)
+    qs = effective(ShareTransaction.objects.filter(company=company, date__lte=at))
     if share_class is not None:
         qs = qs.filter(share_class=share_class)
     total = 0
@@ -128,11 +145,11 @@ def holders(company, at):
                      "class_percent": Decimal(n) * HUNDRED / per_class[c] if per_class[c] else Decimal(0),
                      "percent": (Decimal(n) * HUNDRED / voting_total) if classes[c].voting and voting_total
                      else None,
-                     "since": ShareTransaction.objects.filter(company=company, to_party_id=p, share_class_id=c,
-                                                              date__lte=at).order_by("-date").values_list(
+                     "since": effective(ShareTransaction.objects.filter(
+                         company=company, to_party_id=p, share_class_id=c, date__lte=at)).order_by("-date").values_list(
                          "date", flat=True).first(),
-                     "certificates": ", ".join(x for x in ShareTransaction.objects.filter(
-                         company=company, to_party_id=p, share_class_id=c, date__lte=at).exclude(certificate="")
+                     "certificates": ", ".join(x for x in effective(ShareTransaction.objects.filter(
+                         company=company, to_party_id=p, share_class_id=c, date__lte=at)).exclude(certificate="")
                          .values_list("certificate", flat=True))})
     return sorted(rows, key=lambda r: (-r["shares"], r["party"].name.lower()))
 
@@ -154,12 +171,19 @@ def check_transaction(t):
         if not t.from_party_id:
             errors["from_party"] = "Whose shares are bought back or cancelled?"
         t.to_party = None
+    if t.resolution_id and t.resolution.company_id != t.company_id:
+        errors["resolution"] = "Choose a resolution of this company."
+    if t.resolution_id and t.resolution.status in ("withdrawn", "failed", "lapsed"):
+        errors["resolution"] = "This resolution did not pass."
     if t.to_party_id and t.to_party.company_id == t.company_id:
         errors["to_party"] = "A company can't hold its own shares here: record a buy-back instead."
     if errors:
         raise ValidationError(errors)
     # nothing may take a holding below zero, on this day or later, or exceed the authorised shares
-    others = list(ShareTransaction.objects.filter(company=t.company, share_class=t.share_class).exclude(pk=t.pk))
+    from compliance.models import VOID_RESOLUTION
+
+    others = list(ShareTransaction.objects.filter(company=t.company, share_class=t.share_class).exclude(pk=t.pk)
+                  .exclude(resolution__status__in=VOID_RESOLUTION))
     timeline = sorted(others + [t], key=lambda x: (x.date, x.pk or 10 ** 12))
     held, total = defaultdict(int), 0
     for x in timeline:
@@ -175,6 +199,42 @@ def check_transaction(t):
         if t.share_class.authorised is not None and total > t.share_class.authorised:
             raise ValidationError({"shares": f"More than the {t.share_class.authorised} authorised shares of "
                                              f"{t.share_class} would be issued."})
+
+
+def approval_title(t):
+    what = f"{t.shares:,} {t.share_class}"
+    if t.kind == ShareTransaction.ISSUE:
+        return f"Issue of {what} to {t.to_party}"
+    if t.kind == ShareTransaction.TRANSFER:
+        return f"Approval of the transfer of {what} from {t.from_party} to {t.to_party}"
+    return f"Buy-back or cancellation of {what} held by {t.from_party}"
+
+
+def approval_wording(t):
+    price = f" for a consideration of R{t.consideration:,.2f}" if t.consideration is not None else ""
+    day = f"{t.date:%-d %B %Y}"
+    if t.kind == ShareTransaction.ISSUE:
+        return (f"RESOLVED THAT the company issue {t.shares:,} {t.share_class} to {t.to_party}{price}, with effect "
+                f"from {day}, within the authorised shares of the Memorandum of Incorporation, and that a share "
+                f"certificate be issued to {t.to_party}.")
+    if t.kind == ShareTransaction.TRANSFER:
+        return (f"RESOLVED THAT the transfer of {t.shares:,} {t.share_class} from {t.from_party} to {t.to_party}"
+                f"{price}, with effect from {day}, be approved and registered, that the certificate of "
+                f"{t.from_party} be cancelled and that new certificates be issued.")
+    return (f"RESOLVED THAT the company buy back or cancel {t.shares:,} {t.share_class} held by {t.from_party}"
+            f"{price}, with effect from {day}, and that the certificate concerned be cancelled.")
+
+
+def draft_resolution(t, person=None):
+    """A written board resolution approving the entry (cadence.resolutions), for the secretary to circulate."""
+    from cadence import resolutions
+    from cadence.models import MeetingType
+
+    board = MeetingType.objects.filter(company=t.company, body=MeetingType.BOARD).order_by("id").first()
+    if board is None:
+        raise ValidationError("This company has no board meeting type for the resolution (Admin › Meeting Types).")
+    return resolutions.new(company=t.company, meeting_type=board, kind="ordinary", title=approval_title(t),
+                           wording=approval_wording(t), person=person)
 
 
 @transaction.atomic
