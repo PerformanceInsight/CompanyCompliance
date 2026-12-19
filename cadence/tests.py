@@ -354,6 +354,11 @@ class CalendarTests(Base):
         self.assertEqual(sent["etag"], "7")
         self.assertTrue(put.startswith("https://calendar.zoho.eu/"))
 
+    def test_zoho_host_link_for_whoever_runs_the_meeting(self):
+        m = Meeting(venue=Meeting.ZOHO, online_link="https://meeting.zoho.eu/join?key=1074329242")
+        self.assertEqual(m.host_link, "https://meeting.zoho.eu/meeting/meeting-start?key=1074329242")
+        self.assertEqual(Meeting(venue=Meeting.TEAMS, online_link="https://teams.microsoft.com/l/x").host_link, "")
+
     def test_zoho_host_comes_from_the_sign_in_server(self):
         self.assertEqual(calendars._zoho_host("https://accounts.zoho.eu"), "zoho.eu")
         with self.assertRaises(calendars.CalendarError):

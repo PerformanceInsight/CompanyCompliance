@@ -253,6 +253,20 @@ class Meeting(models.Model):
         return self.PROVIDER_OF_VENUE.get(self.venue, "")
 
     @property
+    def host_link(self):
+        """Zoho Meeting's start link for the host (the stored link is the attendees' join link, which waits for the
+        host). Only works for the Zoho account the company connected. Teams needs none: its join link serves both."""
+        import urllib.parse
+
+        if self.provider != "zoho" or not self.online_link:
+            return ""
+        parts = urllib.parse.urlsplit(self.online_link)
+        key = urllib.parse.parse_qs(parts.query).get("key", [""])[0]
+        if not key or not parts.path.rstrip("/").endswith("/join"):
+            return ""
+        return f"https://{parts.netloc}/meeting/meeting-start?key={urllib.parse.quote(key)}"
+
+    @property
     def editable(self):
         """Set-up details and agenda can still change (before the room opens)."""
         return self.status in (self.DRAFT, self.AWAITING, self.SENT)
