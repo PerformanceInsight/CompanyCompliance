@@ -18,6 +18,7 @@ import base64
 import hashlib
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,7 +30,9 @@ from django.utils import timezone
 log = logging.getLogger("core")
 
 MICROSOFT_SCOPES = "offline_access User.Read Calendars.ReadWrite"
-ZOHO_SCOPES = "ZohoCalendar.calendar.READ,ZohoCalendar.event.ALL,ZohoMeeting.meeting.ALL,AaaServer.profile.READ"
+# ZohoMeeting.manageOrg.READ: user.json gives the org id (zsoid) to look a meeting's join link up if the event lacks it
+ZOHO_SCOPES = ("ZohoCalendar.calendar.READ,ZohoCalendar.event.ALL,ZohoMeeting.meeting.ALL,ZohoMeeting.manageOrg.READ,"
+               "AaaServer.profile.READ")
 ZOHO_SIGN_SCOPES = "ZohoSign.documents.ALL,ZohoSign.account.READ,AaaServer.profile.READ"
 GRAPH = "https://graph.microsoft.com/v1.0"
 TIMEOUT = 30
@@ -150,6 +153,17 @@ def finish_oauth(provider, params):
         pass
     return {"token": encrypt(t["refresh_token"]), "account_email": email, "tenant": "",
             "accounts_server": f"https://accounts.{domain}", "api_domain": t.get("api_domain", "")}
+
+
+def _walk(value):
+    """(key, value) pairs anywhere in a JSON answer."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield k, v
+            yield from _walk(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _walk(v)
 
 
 def _jwt_claims(token):
@@ -283,32 +297,65 @@ class Zoho(Adapter):
         cal, _, uid = event_id.partition("/")
         return cal, uid
 
+    SHORT_LINK = re.compile(r"https://meet\.zoho\.[a-z.]{2,12}/[A-Za-z0-9-]{4,40}")
+
     @staticmethod
-    def join_link(ev):
-        """The attendees' Zoho Meeting link from an event. Zoho Calendar answers with the HOST's start link
-        (`conference_data.meetingdata.meeting_link` / `app_data.meetingdata.meetinglink`, ".../meeting-start?key=N");
-        attendees join at https://<meeting host>/join?key=N (Zoho Meeting API joinLink)."""
+    def _strings(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                yield from Zoho._strings(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from Zoho._strings(v)
+        elif isinstance(value, str):
+            yield value
+
+    @classmethod
+    def links(cls, ev):
+        """(join link, host start link, meeting key) from a Zoho Calendar event. Attendees join with Zoho Meeting's
+        short link (https://meet.zoho.com/abcd-efg-hij, as in Zoho's own invite); it can't be built from the key, so it
+        is taken from the event wherever Zoho puts it. The host starts with `meetingdata.meeting_link`
+        (".../meeting-start?key=N"), which only works for the connected Zoho account."""
+        start, key = "", ""
         for holder in ("conference_data", "app_data"):
             data = (ev.get(holder) or {}).get("meetingdata") or {}
-            link = data.get("meeting_link") or data.get("meetinglink") or ""
-            key = data.get("meeting_id") or data.get("zoho_meeting_id") or \
-                urllib.parse.parse_qs(urllib.parse.urlsplit(link).query).get("key", [""])[0]
-            host = urllib.parse.urlsplit(link).netloc
-            if key and host:
-                return f"https://{host}/join?key={urllib.parse.quote(str(key))}"
-            if link:
-                return link
-        return ""
+            start = start or data.get("meeting_link") or data.get("meetinglink") or ""
+            key = key or str(data.get("meeting_id") or data.get("zoho_meeting_id") or "")
+        if not key and start:
+            key = urllib.parse.parse_qs(urllib.parse.urlsplit(start).query).get("key", [""])[0]
+        join = next((m.group(0) for text in cls._strings(ev) for m in [cls.SHORT_LINK.search(text)] if m), "")
+        return join, start, key
+
+    def _meeting_api(self, path):
+        return _http("GET", f"https://meeting.{self._domain()}/api/v2{path}",
+                     headers={"Authorization": f"Zoho-oauthtoken {self._token()}"})
+
+    def _join_from_meeting(self, key):
+        """Ask Zoho Meeting for the session's joinLink (needs ZohoMeeting.manageOrg.READ for the org id)."""
+        try:
+            zsoid = next((str(v) for k, v in _walk(self._meeting_api("/user.json")) if k.lower() == "zsoid"), "")
+            if not zsoid:
+                return ""
+            session = self._meeting_api(f"/{zsoid}/sessions/{urllib.parse.quote(key)}.json").get("session") or {}
+            return session.get("joinLink") or ""
+        except CalendarError as exc:
+            log.warning("Zoho Meeting join link lookup failed: %s", exc)
+            return ""
 
     def create(self, meeting, link=""):
         cal = self._calendar()
         data = self._data(meeting, link)
-        if meeting.online and meeting.provider == "zoho":
+        zoho_meeting = meeting.online and meeting.provider == "zoho"
+        if zoho_meeting:
             data["conference"] = "zmeeting"
         ev = self._call("POST", f"/calendars/{cal}/events", data)["events"][0]
-        join = self.join_link(ev)
-        if meeting.online and meeting.provider == "zoho" and not join:
-            join = self.join_link(self._event(cal, ev["uid"]))
+        join, start, key = self.links(ev)
+        if zoho_meeting and not join:
+            join, start2, key2 = self.links(self._event(cal, ev["uid"]))
+            start, key = start or start2, key or key2
+        if zoho_meeting and not join and key:
+            join = self._join_from_meeting(key)
+        self.host_link = start if zoho_meeting else ""
         return f"{cal}/{ev['uid']}", join
 
     def _event(self, cal, uid):

@@ -180,6 +180,8 @@ class Meeting(models.Model):
     venue = models.CharField(max_length=15, choices=VENUES, default=ROOM)
     location = models.CharField("room or place", max_length=200, blank=True)
     online_link = models.URLField("online meeting link", max_length=1000, blank=True)
+    # Zoho Meeting's start link for the host (only the connected Zoho account can use it); Teams needs none
+    online_host_link = models.URLField(max_length=1000, blank=True, editable=False)
     calendar_provider = models.CharField(max_length=12, blank=True, editable=False)
     calendar_event_id = models.CharField(max_length=500, blank=True, editable=False)
     calendar_error = models.CharField(max_length=500, blank=True, editable=False)
@@ -251,20 +253,6 @@ class Meeting(models.Model):
     @property
     def provider(self):
         return self.PROVIDER_OF_VENUE.get(self.venue, "")
-
-    @property
-    def host_link(self):
-        """Zoho Meeting's start link for the host (the stored link is the attendees' join link, which waits for the
-        host). Only works for the Zoho account the company connected. Teams needs none: its join link serves both."""
-        import urllib.parse
-
-        if self.provider != "zoho" or not self.online_link:
-            return ""
-        parts = urllib.parse.urlsplit(self.online_link)
-        key = urllib.parse.parse_qs(parts.query).get("key", [""])[0]
-        if not key or not parts.path.rstrip("/").endswith("/join"):
-            return ""
-        return f"https://{parts.netloc}/meeting/meeting-start?key={urllib.parse.quote(key)}"
 
     @property
     def editable(self):
