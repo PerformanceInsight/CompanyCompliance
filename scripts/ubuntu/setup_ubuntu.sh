@@ -319,5 +319,7 @@ else
 fi
 echo "Check:    systemctl status pi-company     Logs:  journalctl -u pi-company  and  $APP_DIR/logs/"
 echo "Email:    sudo -u $APP_USER $APP_DIR/.venv/bin/python $APP_DIR/manage.py check_email you@example.com"
+grep -qE '^EMAIL_HOST=.+' .env \
+  || echo "Emails are NOT sent yet: fill in the EMAIL_ lines in $APP_DIR/.env, restart pi-company and pi-company-worker, then run the Email check above."
 echo "Updates:  ./scripts/ubuntu/update.sh"
 [ $HAVE_SYSTEMD = 1 ] || echo "(No systemd here: services, Caddy and the firewall were written but not started.)"

@@ -36,11 +36,22 @@ def send(*, account, email, kind, subject, heading, paragraphs, link="", button_
                          *[f"{t}: {u}" for t, u in links]]).strip()
     try:
         emails.send(subject, "notification", context, [email], text, attachments=attachments)
-        note.status, note.sent = Notification.SENT, timezone.now()
+        if not_set_up():  # printed in the log only: never record it as sent
+            note.status, note.error = Notification.FAILED, NOT_SET_UP
+        else:
+            note.status, note.sent = Notification.SENT, timezone.now()
     except Exception as exc:  # recorded; the caller decides whether to tell anyone
         note.status, note.error = Notification.FAILED, str(exc)[:300]
     note.save(update_fields=["status", "sent", "error"])
     return note
+
+
+NOT_SET_UP = "Not sent: email is not set up (EMAIL_HOST is empty in .env), so it was only printed in the log."
+
+
+def not_set_up():
+    """True when emails are only printed (console backend: EMAIL_HOST empty), not sent."""
+    return settings.EMAIL_BACKEND == "django.core.mail.backends.console.EmailBackend"
 
 
 def current_schema():
