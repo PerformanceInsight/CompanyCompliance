@@ -15,8 +15,9 @@
 <div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Group</th><th>Capacity</th><th>From</th><th>Until</th><th>On {{ at|date:"j M Y" }}</th><th></th></tr></thead><tbody>
 {% for h in holders %}<tr class="{% if not h.on %}dim{% endif %}"><td><b>{{ h.party }}</b></td><td>{{ h.group|default:"–" }}</td><td>{{ h.capacity|default:"–" }}</td><td>{{ h.added|date:"j M Y" }}</td><td>{{ h.removed|date:"j M Y"|default:"–" }}</td>
 <td>{% if h.on %}<span class="pill valid">May sign</span>{% elif h.pending %}<span class="pill soon">Pending resolution</span>{% else %}<span class="pill missing">No</span>{% endif %}</td>
-<td class="btns">{% if perms.compliance.change_mandateholder %}<a class="btn sm ghost" href="{% url 'compliance:holder_edit' h.pk %}">Edit</a>{% endif %}</td></tr>
+<td class="btns">{% if perms.compliance.change_mandateholder %}<a class="btn sm ghost" href="{% url 'compliance:holder_edit' h.pk %}">Edit</a>{% endif %}<a class="btn sm ghost" href="{% url 'compliance:register_files' 'party' h.party.pk %}">Files{% if h.party.file_count %} ({{ h.party.file_count }}){% endif %}</a></td></tr>
 {% empty %}<tr><td colspan="7" class="muted">Nobody yet.</td></tr>{% endfor %}</tbody></table></div>
+{% include "compliance/_files.html" %}
 {% if not m.revoked %}
 {% if perms.compliance.add_mandateholder %}<details class="card" style="margin-top:14px"{% if show_form %} open{% endif %}><summary><b>+ Add Holder</b></summary>
 <form method="post" class="form" style="max-width:620px;margin-top:10px">{% csrf_token %}<input type="hidden" name="form" value="holder">{% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors|join:" " }}</div>{% endif %}

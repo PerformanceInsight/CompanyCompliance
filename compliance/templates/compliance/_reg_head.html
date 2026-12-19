@@ -8,6 +8,7 @@
   <a href="{% url 'compliance:beneficial' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'beneficial' %}on{% endif %}">Beneficial Ownership</a>
   <a href="{% url 'compliance:organogram' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'organogram' %}on{% endif %}">Ownership Organogram</a>
   <a href="{% url 'compliance:mandates' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'mandates' %}on{% endif %}">Mandates</a>
+  <a href="{% url 'compliance:sureties' %}{% if at != today %}?at={{ at|date:'Y-m-d' }}{% endif %}" class="{% if tab == 'sureties' %}on{% endif %}">Suretyships</a>
   <a href="{% url 'compliance:parties' %}" class="{% if tab == 'parties' %}on{% endif %}">Parties</a>
 </div>
 {% if at != today and tab != 'parties' %}<div class="msg info">Shown as at <b>{{ at|date:"j F Y" }}</b>. <a href="?">Back to today</a>.</div>{% endif %}

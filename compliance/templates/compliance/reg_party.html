@@ -1,0 +1,15 @@
+{% extends "core/base.html" %}{% block title %}{{ party }}{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'compliance:landing' %}">Compliance</a> › <a href="{% url 'compliance:parties' %}">Parties</a></div>
+<div class="between"><div><h1>{{ party }}</h1><p class="sub">{{ party.get_kind_display }}{% if party.company %} · your company{% elif party.person %} · {{ party.person }}{% endif %}</p></div>
+  {% if perms.compliance.change_party and not party.company %}<div class="row"><a class="btn ghost" href="{% url 'compliance:party_edit' party.pk %}">Edit</a></div>{% endif %}</div>
+<div class="card"><div class="kv" style="margin-top:0">
+  <div><b>ID, Passport or Registration</b>{% if can_see_details %}{{ party.id_number|default:"–" }}{% else %}<span class="muted">Restricted</span>{% endif %}</div>
+  <div><b>Nationality or Country</b>{{ party.nationality|default:"–" }}</div>
+  <div><b>Email</b>{{ party.email|default:"–" }}</div>
+  <div><b>Directorships</b>{% for e in roles.directors %}{{ e.get_role_display }}, {{ e.company }}{% if e.ceased %} (until {{ e.ceased|date:"j M Y" }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</div>
+  <div><b>Mandates</b>{% for h in roles.mandates %}<a href="{% url 'compliance:mandate' h.mandate_id %}">{{ h.mandate.name }}</a>{% if h.removed %} (until {{ h.removed|date:"j M Y" }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</div>
+</div></div>
+{% include "compliance/_files.html" %}
+<p class="small muted">Files on a party show from every register it is on (directors, shareholders, beneficial ownership, mandates), so upload them once here.</p>
+{% endblock %}

@@ -3,7 +3,7 @@
 {% include "compliance/_reg_head.html" with title="Parties" sub="the people and entities in the registers" %}
 <div class="between" style="margin-bottom:10px"><p class="small muted" style="margin:0">One record per person or entity, used in every register and company of this account. Nothing is deleted.</p>{% if perms.compliance.add_party %}<a class="btn" href="{% url 'compliance:party_new' %}">+ New Party</a>{% endif %}</div>
 <div class="tbl"><table class="stack"><thead><tr><th>Name</th><th>Kind</th>{% if can_see_details %}<th>ID or Registration</th>{% endif %}<th>Nationality</th><th>Linked To</th><th></th></tr></thead><tbody>
-{% for p in parties %}<tr><td><b>{{ p }}</b></td><td>{{ p.get_kind_display }}</td>{% if can_see_details %}<td>{{ p.id_number|default:"–" }}</td>{% endif %}<td>{{ p.nationality|default:"–" }}</td><td>{% if p.company %}Your company{% elif p.person %}{{ p.person }}{% else %}–{% endif %}</td>
-<td class="btns">{% if perms.compliance.change_party and not p.company %}<a class="btn sm ghost" href="{% url 'compliance:party_edit' p.pk %}">Edit</a>{% endif %}</td></tr>
+{% for p in parties %}<tr><td><a href="{% url 'compliance:register_files' 'party' p.pk %}"><b>{{ p }}</b></a></td><td>{{ p.get_kind_display }}</td>{% if can_see_details %}<td>{{ p.id_number|default:"–" }}</td>{% endif %}<td>{{ p.nationality|default:"–" }}</td><td>{% if p.company %}Your company{% elif p.person %}{{ p.person }}{% else %}–{% endif %}</td>
+<td class="btns">{% if perms.compliance.change_party and not p.company %}<a class="btn sm ghost" href="{% url 'compliance:party_edit' p.pk %}">Edit</a>{% endif %}<a class="btn sm ghost" href="{% url 'compliance:register_files' 'party' p.pk %}">Files{% if p.file_count %} ({{ p.file_count }}){% endif %}</a></td></tr>
 {% empty %}<tr><td colspan="6" class="muted">None yet.</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

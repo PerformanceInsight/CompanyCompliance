@@ -187,6 +187,32 @@ def _mandates(company, at, st, can_see_details=True):
     return out
 
 
+def _sureties(company, at, st, can_see_details=True):
+    from reportlab.platypus import Paragraph
+
+    rows = registers.suretyships(company, at)
+    total = sum((s.limit for s in rows if s.limit is not None), 0)
+    unlimited = [s for s in rows if s.limit is None]
+    out = [Paragraph(_x(f"{len(rows)} in force. Limits add up to {_money(total)}"
+                        + (f", and {len(unlimited)} {'is' if len(unlimited) == 1 else 'are'} unlimited." if unlimited
+                           else ".")), st["p"])] if rows else []
+    out.append(_table(["Given By", "In Favour Of", "Secures", "Reference", "Limit", "Signed"],
+                      [[s.surety.name, s.creditor, s.get_kind_display() + (f": {s.description}" if s.description
+                                                                            else ""),
+                        (s.reference or "–") if can_see_details else ("(restricted)" if s.reference else "–"),
+                        "Unlimited" if s.limit is None else _money(s.limit), _d(s.signed)] for s in rows]))
+    from compliance.models import Suretyship
+
+    ended = Suretyship.objects.filter(company=company, ended__isnull=False, ended__lte=at).select_related("surety")
+    if ended:
+        out.append(Paragraph("Ended", st["h2"]))
+        out.append(_table(["Given By", "In Favour Of", "Signed", "Ended", "How"],
+                          [[s.surety.name, s.creditor, _d(s.signed), _d(s.ended),
+                            s.get_end_kind_display() + (f": {s.ended_reason}" if s.ended_reason else "")]
+                           for s in ended]))
+    return out
+
+
 def _status(company, at, st, can_see_details=True):
     from reportlab.platypus import Paragraph
 
@@ -218,6 +244,8 @@ REPORTS = {
                                                                  "CIPC filing."),
     "mandates": ("Mandates Register", _mandates, "Bank mandates, delegations of authority and powers of attorney, "
                                                  "with who may sign."),
+    "sureties": ("Suretyship Register", _sureties, "Suretyships signed for the company's debts: who, in favour of "
+                                                   "whom and the limit."),
     "organogram": ("Ownership Organogram", _organogram, "Who owns the company, upward, with effective ownership."),
     "status": ("Compliance Status", _status, "Every requirement with its due date and status."),
     "resolutions": ("Resolution Register", _resolutions, "Signed resolutions with their numbers."),
@@ -228,10 +256,29 @@ def title(key):
     return REPORTS[key][0]
 
 
+def _files(key, company, at, st, can_see_details):
+    """The files on the parties (and mandates) of a register, as a list at the end of its report. The files
+    themselves go into the compliance pack's Register Files section."""
+    from reportlab.platypus import Paragraph
+
+    from compliance import attachments
+
+    if key not in attachments.REPORT_KEYS:
+        return []
+    rows = attachments.for_report(key, company, at, can_see_details)
+    if not rows:
+        return []
+    return [Paragraph("Supporting Documents", st["h2"]),
+            _table(["For", "Document", "Type", "File", "Uploaded"],
+                   [[label, d.title, attachments.type_label("", d.doc_type), d.original_name, _d(d.uploaded)]
+                    for label, d in rows], widths=[110, 130, 110, 110, 55])]
+
+
 def flowables(key, company, at, st=None, can_see_details=True):
     st = st or _styles()
     name, build, _ = REPORTS[key]
-    return _head(name, company, at, st) + build(company, at, st, can_see_details)
+    return _head(name, company, at, st) + build(company, at, st, can_see_details) + _files(
+        key, company, at, st, can_see_details)
 
 
 def pdf(key, company, at, can_see_details=True):

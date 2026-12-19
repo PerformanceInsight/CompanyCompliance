@@ -1,27 +1,29 @@
-"""Registers (directors, shareholders and shares, beneficial ownership, organogram, mandates), parties, the report library
-and packs. The company is the one chosen in the top bar; every register takes ?at=YYYY-MM-DD ("as at").
+"""Registers (directors, shareholders and shares, beneficial ownership, organogram, mandates, suretyships), parties,
+the report library and packs. The company is the one chosen in the top bar; every register takes ?at=YYYY-MM-DD ("as at").
 
 Everyone with the module sees the registers; ID numbers and addresses need compliance.view_party_details.
 Changes need the add/change permission of the record (directorentry, sharetransaction, shareclass,
-ownershiplink, party, pack)."""
+ownershiplink, party, pack, mandate, suretyship). Files on parties, mandates and suretyships: register_files."""
 import json
 from datetime import date
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse
+from django.core.exceptions import ObjectDoesNotExist, PermissionDenied, ValidationError
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
-from compliance import packs, registers, reports
+from compliance import attachments, packs, registers, reports
 from compliance.forms import (DirectorForm, HolderForm, LinkForm, MandateForm, PackForm, PartyForm, ShareClassForm,
-                              TransactionForm)
+                              SuretyshipForm, TransactionForm)
 from compliance.models import (DirectorEntry, Mandate, MandateHolder, OwnershipLink, Pack, Party, ShareClass,
-                               ShareTransaction)
+                               ShareTransaction, Suretyship)
 from compliance.views import _errors, _level, module_view
 from org.models import OrgNode
+from records import documents
+from records.models import Document
 
 
 def _company(request):
@@ -86,6 +88,7 @@ def directors(request):
                 _form_errors(form, exc)
     at = _at(request)
     current, pending = registers.directors(company, at)
+    attachments.mark([e.party for e in [*current, *pending]])
     history = request.GET.get("history") == "1"
     everyone = DirectorEntry.objects.filter(company=company).select_related("party", "resolution") if history else []
     return _page(request, "compliance/reg_directors.html", "directors", company, current=current, pending=pending,
@@ -148,8 +151,10 @@ def shares(request):
     classes = [{"c": c, "issued": registers.issued(company, at, c)} for c in ShareClass.objects.filter(company=company)]
     tx = ShareTransaction.objects.filter(company=company, date__lte=at).select_related(
         "share_class", "from_party", "to_party", "resolution").order_by("-date", "-id")
+    holders = registers.holders(company, at)
+    attachments.mark([r["party"] for r in holders])
     return _page(request, "compliance/reg_shares.html", "shares", company, classes=classes,
-                 holders=registers.holders(company, at), transactions=tx, class_form=class_form, tx_form=tx_form,
+                 holders=holders, transactions=tx, class_form=class_form, tx_form=tx_form,
                  show_tx=request.POST.get("form") == "tx", show_class=request.POST.get("form") == "class")
 
 
@@ -177,6 +182,7 @@ def mandates(request):
                 _form_errors(form, exc)
     at = _at(request)
     in_force, pending = registers.mandates(company, at)
+    attachments.mark([*in_force, *pending])
     history = request.GET.get("history") == "1"
     ended = (Mandate.objects.filter(company=company, revoked__isnull=False, revoked__lte=at) if history else [])
     return _page(request, "compliance/reg_mandates.html", "mandates", company, in_force=in_force, pending=pending,
@@ -213,8 +219,9 @@ def mandate(request, pk):
     holders = list(m.holders.select_related("party", "resolution"))
     for h in holders:
         h.on = h.added <= at and (h.removed is None or h.removed > at) and not h.pending
+    attachments.mark([h.party for h in holders])
     return _page(request, "compliance/reg_mandate.html", "mandates", m.company, m=m, holders=holders, form=form,
-                 show_form=request.method == "POST")
+                 show_form=request.method == "POST", **files_context(request, "mandate", m))
 
 
 @module_view
@@ -286,8 +293,11 @@ def beneficial(request):
                 _form_errors(form, exc)
     at = _at(request)
     links = OwnershipLink.objects.select_related("owner", "owned").order_by("owned__name", "-percent")
+    owners = registers.beneficial_owners(company, at)
+    attachments.mark([p for p, _, _ in owners])
+    attachments.mark([link.owned for link in links])
     return _page(request, "compliance/reg_beneficial.html", "beneficial", company,
-                 owners=registers.beneficial_owners(company, at), everyone=registers.effective_owners(company, at),
+                 owners=owners, everyone=registers.effective_owners(company, at),
                  threshold=registers.threshold(company), links=links, form=form,
                  show_form=request.method == "POST")
 
@@ -310,7 +320,7 @@ def parties(request):
     if company is not None:
         registers.party_for_company(company)
     return _page(request, "compliance/reg_parties.html", "parties", company,
-                 parties=Party.objects.select_related("person", "company"))
+                 parties=attachments.mark(Party.objects.select_related("person", "company")))
 
 
 @module_view
@@ -328,10 +338,135 @@ def party_edit(request, pk=None):
             return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else "compliance:parties")
         except ValidationError as exc:
             _form_errors(form, exc)
-    return _page(request, "compliance/reg_form.html", "parties", _company(request), form=form,
+    extra = files_context(request, "party", party) if pk else {}
+    return _page(request, "compliance/reg_form.html", "parties", _company(request), form=form, **extra,
                  heading=str(party) if pk else "New Party",
                  note="One record per person or entity, used in every register and company of this account."
                  + ("" if _details(request.user) else " ID numbers and addresses are hidden from you."))
+
+
+# ---------------------------------------------------------------- suretyships
+
+@module_view
+def sureties(request):
+    company = _company(request)
+    if company is None:
+        return _no_company(request)
+    details = _details(request.user)
+    form = SuretyshipForm(request.POST or None, can_see_details=details, initial={"signed": timezone.localdate()})
+    if request.method == "POST":
+        _need(request, "compliance.add_suretyship")
+        if form.is_valid():
+            s = form.save(commit=False)
+            s.company, s.created_by = company, request.user
+            try:
+                registers.check_suretyship(s)
+                s.save()
+                messages.success(request, f"Added the suretyship by {s.surety}. Now add the signed copy.")
+                return redirect("compliance:surety", s.pk)
+            except ValidationError as exc:
+                _form_errors(form, exc)
+    at = _at(request)
+    in_force = attachments.mark(registers.suretyships(company, at))
+    history = request.GET.get("history") == "1"
+    ended = attachments.mark(Suretyship.objects.filter(company=company, ended__isnull=False, ended__lte=at)
+                             .select_related("surety")) if history else []
+    limited = [s.limit for s in in_force if s.limit is not None]
+    return _page(request, "compliance/reg_sureties.html", "sureties", company, in_force=in_force, history=history,
+                 ended=ended, form=form, show_form=request.method == "POST", total=sum(limited, 0),
+                 unlimited=len(in_force) - len(limited))
+
+
+@module_view
+def surety(request, pk):
+    s = get_object_or_404(Suretyship.objects.select_related("company", "surety"), pk=pk)
+    if request.method == "POST":
+        _need(request, "compliance.change_suretyship")
+        day = parse_date(request.POST.get("ended") or "") or timezone.localdate()
+        try:
+            registers.end_suretyship(s, day, request.POST.get("end_kind", ""), request.POST.get("reason", ""))
+            messages.success(request, f"Ended on {day:%-d %b %Y}. It stays in the history; add the release letter "
+                                      "or other proof under Files.")
+        except ValidationError as exc:
+            _errors(request, exc)
+        return redirect("compliance:surety", pk)
+    return _page(request, "compliance/reg_surety.html", "sureties", s.company, s=s, ends=Suretyship.ENDS,
+                 **files_context(request, "surety", s))
+
+
+@module_view
+def surety_edit(request, pk):
+    s = get_object_or_404(Suretyship.objects.select_related("company"), pk=pk)
+    _need(request, "compliance.change_suretyship")
+    form = SuretyshipForm(request.POST or None, instance=s, can_see_details=_details(request.user))
+    if request.method == "POST" and form.is_valid():
+        s = form.save(commit=False)
+        try:
+            registers.check_suretyship(s)
+            s.save()
+            messages.success(request, "Saved.")
+            return redirect("compliance:surety", pk)
+        except ValidationError as exc:
+            _form_errors(form, exc)
+    return _page(request, "compliance/reg_form.html", "sureties", s.company, form=form, heading=str(s),
+                 note="To end it (released, cancelled or expired), use End Suretyship on its page.")
+
+
+# ---------------------------------------------------------------- attachments (parties, mandates, suretyships)
+
+def _safe_next(request, fallback):
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    return nxt if nxt.startswith("/") and not nxt.startswith("//") else fallback
+
+
+def files_context(request, kind, obj):
+    """For compliance/_files.html: the record's current files, its document types and the upload form."""
+    return {"att_kind": kind, "att_obj": obj, "att_files": attachments.files(obj, request.user),
+            "att_types": attachments.TYPES[kind], "att_can_add": attachments.may_add(request.user, kind),
+            "att_next": request.get_full_path()}
+
+
+@module_view
+def register_files(request, kind, pk):
+    """GET: the record's files page. POST: add a file (or a new version of one) and go back to `next`."""
+    try:
+        obj = attachments.get(kind, pk)
+    except (LookupError, ObjectDoesNotExist):
+        raise Http404
+    if request.method == "POST":
+        if not attachments.may_add(request.user, kind):
+            raise PermissionDenied
+        upload = request.FILES.get("file")
+        replaces = None
+        if request.POST.get("replaces"):
+            replaces = get_object_or_404(Document, pk=request.POST["replaces"], section=attachments.SECTION)
+            if not documents.may_open(request.user, replaces):
+                raise PermissionDenied
+        if upload is None:
+            messages.error(request, "Choose a file.")
+        else:
+            try:
+                doc = attachments.add(kind, obj, upload, doc_type=request.POST.get("doc_type", ""),
+                                      title=request.POST.get("title", "").strip()[:200],
+                                      restricted=request.POST.get("restricted") == "1", user=request.user,
+                                      replaces=replaces)
+                messages.success(request, f"Stored {doc}." + (" Only people who may see party details can open "
+                                                               "it." if doc.restricted else ""))
+            except ValueError as exc:
+                messages.error(request, str(exc))
+        return redirect(_safe_next(request, request.path))
+    if kind == "mandate":
+        return redirect("compliance:mandate", obj.pk)
+    if kind == "surety":
+        return redirect("compliance:surety", obj.pk)
+    company = _company(request)
+    roles = {
+        "directors": DirectorEntry.objects.filter(party=obj).select_related("company"),
+        "mandates": MandateHolder.objects.filter(party=obj).select_related("mandate__company"),
+    }
+    return _page(request, "compliance/reg_party.html", "parties", company, party=obj, roles=roles,
+                 history=attachments.files(obj, request.user, current_only=False),
+                 **files_context(request, kind, obj))
 
 
 # ---------------------------------------------------------------- reports and packs
