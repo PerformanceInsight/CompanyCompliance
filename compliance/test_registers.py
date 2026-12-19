@@ -223,7 +223,8 @@ class ScreenTests(RegisterBase):
                                                     "appointed": "2026-12-01"})
         c.post("/compliance/registers/shares/", {"form": "tx", "t-kind": "transfer", "t-date": "2026-12-01",
                                                  "t-share_class": self.ordinary.pk, "t-to_party": self.sipho.pk,
-                                                 "t-from_party": self.thandi_p.pk, "t-shares": "10"})
+                                                 "t-from_party": self.thandi_p.pk, "t-shares": "10",
+                                                 "t-prior_record": "on"})
         c.post("/compliance/reports/", {"kind": "compliance", "title": "Pack", "as_at": "2026-12-17",
                                         "period_from": "2026-01-01", "sections": ["directors", "status"]})
         self.back()

@@ -69,7 +69,8 @@ def outstanding(company):
     rows = []
     for (p, c), n in held.items():
         if n > cov[(p, c)]:
-            last = ShareTransaction.objects.filter(company=company, to_party_id=p, share_class_id=c).order_by(
+            last = registers.effective(ShareTransaction.objects.filter(
+                company=company, to_party_id=p, share_class_id=c)).order_by(
                 "-date", "-id").first()
             rows.append({"holder": parties[p], "share_class": classes[c], "held": n, "covered": cov[(p, c)],
                          "shares": n - cov[(p, c)], "transaction": last})
@@ -241,8 +242,11 @@ def on_transaction(t, user=None):
     """A new line on the register. Shares that left a holding (transfer or buy-back) cancel its certificates (drafts
     are withdrawn). Then new certificates are prepared, waiting for signatures, for the buyer or new holder and for
     the seller's balance, signed by the same two people as the company's latest certificate (if they still may
-    sign); otherwise the holdings wait under To Certify. Returns the certificates cancelled."""
+    sign); otherwise the holdings wait under To Certify. A pending entry (resolution not signed yet) does nothing
+    until its resolution is signed (`resolution_signed`). Returns the certificates cancelled."""
     out = []
+    if t.pending or t.void:
+        return out
     if t.from_party_id:
         what = "Transferred" if t.kind == ShareTransaction.TRANSFER else "Bought back or cancelled"
         for cert in ShareCertificate.objects.select_for_update().filter(
@@ -285,6 +289,13 @@ def _prepare_follow_ons(t, user=None):
                     account=account)
 
 
+def resolution_signed(res, user=None):
+    """The resolution approving share entries was signed: they take effect now, so certificates follow."""
+    for t in res.share_transactions.select_related("company", "share_class", "from_party", "to_party").order_by(
+            "date", "id"):
+        on_transaction(t, user)
+
+
 def connect():
     """Called from ComplianceConfig.ready: every new line on the securities register (see on_transaction)."""
     from django.db.models.signals import post_save
@@ -296,6 +307,22 @@ def connect():
             on_transaction(instance, get_current_user())
 
     post_save.connect(handler, sender=ShareTransaction, dispatch_uid="certificates_on_transaction", weak=False)
+
+    from django.db.models.signals import pre_save
+
+    from cadence.models import Resolution
+
+    def before(sender, instance, raw=False, **kwargs):
+        instance._was_status = (Resolution.objects.filter(pk=instance.pk).values_list("status", flat=True).first()
+                                if instance.pk and not raw else None)
+
+    def after(sender, instance, created, raw=False, **kwargs):
+        if not raw and instance.status == Resolution.SIGNED and getattr(instance, "_was_status", None) \
+                != Resolution.SIGNED and instance.share_transactions.exists():
+            resolution_signed(instance, get_current_user())
+
+    pre_save.connect(before, sender=Resolution, dispatch_uid="certificates_resolution_before", weak=False)
+    post_save.connect(after, sender=Resolution, dispatch_uid="certificates_resolution_signed", weak=False)
 
 
 def find(code):

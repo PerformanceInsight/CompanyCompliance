@@ -307,6 +307,9 @@ class ShareClass(models.Model):
         return self.name
 
 
+VOID_RESOLUTION = ("withdrawn", "failed", "lapsed")
+
+
 class ShareTransaction(models.Model):
     """One line of the securities register: an issue (to), a transfer (from → to) or a buy-back or cancellation
     (from). Holdings on any day are the sum of the transactions up to that day."""
@@ -327,7 +330,11 @@ class ShareTransaction(models.Model):
     consideration = models.DecimalField("consideration (R)", max_digits=16, decimal_places=2, null=True, blank=True)
     certificate = models.CharField("certificate number", max_length=40, blank=True)
     resolution = models.ForeignKey("cadence.Resolution", null=True, blank=True, on_delete=models.SET_NULL,
-                                   related_name="share_transactions")
+                                   related_name="share_transactions",
+                                   help_text="The approving resolution. Until it is signed the entry is pending.")
+    prior_record = models.BooleanField("from earlier records", default=False,
+                                       help_text="Entered from the company's records before this app: no resolution "
+                                                 "needed here.")
     note = models.CharField(max_length=300, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="+")
@@ -340,6 +347,16 @@ class ShareTransaction(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} of {self.shares} {self.share_class} on {self.date}"
+
+    @property
+    def pending(self):
+        """Waiting for its resolution to be signed: not on the register yet."""
+        return self.resolution_id is not None and self.resolution.status != "signed"
+
+    @property
+    def void(self):
+        """Its resolution failed, lapsed or was withdrawn: never takes effect."""
+        return self.resolution_id is not None and self.resolution.status in VOID_RESOLUTION
 
 
 class OwnershipLink(models.Model):

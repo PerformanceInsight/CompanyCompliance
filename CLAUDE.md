@@ -163,7 +163,12 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
 - Everything is dated, shown "as at" any day (`?at=`), nothing deleted: `DirectorEntry` (appointed / ceased; with an
   unsigned `resolution` it is pending and off the register until signed), `ShareTransaction` (issue / transfer /
   cancel; holdings = sum up to the day; `check_transaction` refuses a holding below zero on any later day and more
-  than `ShareClass.authorised`), `OwnershipLink` (owners of trusts and OUTSIDE companies only, dated %).
+  than `ShareClass.authorised`). Every issue/transfer needs an approving resolution on the screen (choose one, Draft the
+  Approving Resolution Now = written board resolution from `registers.draft_resolution`, or From Earlier Records
+  `prior_record`); with an unsigned resolution it is pending (`registers.effective` leaves it out of holdings, issued
+  and reports, but it still reserves shares in `check_transaction`), void once the resolution fails/lapses/is
+  withdrawn; signing the resolution makes it effective and certificates follow (`certificates.resolution_signed`).
+  Authorised/par/voting per class edited on `share_class_edit` (not below issued + pending issues), `OwnershipLink` (owners of trusts and OUTSIDE companies only, dated %).
 - Ownership: account companies from the securities register (voting classes only), others from links.
   `tree` walks upward (loops stop), effective % = product along a path, summed over paths; beneficial owners =
   natural persons >= rule `beneficial_ownership_percent` (5). Organogram = the same tree.

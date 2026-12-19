@@ -1,21 +1,25 @@
 {% extends "core/base.html" %}{% block title %}Shareholders and Shares{% endblock %}
 {% block content %}
 {% include "compliance/_reg_head.html" with title="Shareholders and Shares Register" report="securities" sub="the securities register" %}
-<div class="grid g3" style="margin-bottom:14px">{% for x in classes %}<div class="card stat"><div class="k">{{ x.c.name }}</div><div class="v">{{ x.issued }}</div><div class="s">issued{% if x.c.authorised %} of {{ x.c.authorised }} authorised{% endif %}{% if not x.c.voting %} · non-voting{% endif %}</div></div>
+<div class="grid g3" style="margin-bottom:14px">{% for x in classes %}<div class="card stat"><div class="k">{{ x.c.name }}</div><div class="v">{{ x.issued }}</div><div class="s">issued{% if x.c.authorised %} of {{ x.c.authorised }} authorised{% else %} · authorised not limited{% endif %}{% if not x.c.voting %} · non-voting{% endif %}{% if perms.compliance.change_shareclass %} · <a href="{% url 'compliance:share_class_edit' x.c.pk %}">Edit</a>{% endif %}</div></div>
 {% empty %}<div class="card"><p class="muted" style="margin:0">No share classes yet. Add the classes from the MOI first, e.g. Ordinary shares.</p></div>{% endfor %}</div>
 <div class="tbl"><table class="stack"><thead><tr><th>Shareholder</th><th>Kind</th><th>Class</th><th>Shares</th><th>Of Class</th><th>Holding</th><th>Certificates</th><th>Since</th></tr></thead><tbody>
 {% for r in holders %}<tr><td><b>{{ r.party }}</b></td><td>{{ r.party.get_kind_display }}</td><td>{{ r.share_class }}</td><td class="num">{{ r.shares }}</td><td class="num">{{ r.class_percent|floatformat:2 }}%</td><td class="num">{% if r.percent is not None %}{{ r.percent|floatformat:2 }}%{% else %}–{% endif %}</td><td>{{ r.certificates|default:"–" }}</td><td>{{ r.since|date:"j M Y" }}</td></tr>
 {% empty %}<tr><td colspan="8" class="muted">No shareholders on this date.</td></tr>{% endfor %}</tbody></table></div>
 <p class="small muted">Holding = share of all voting shares, used for beneficial ownership.</p>
+{% if pending %}<h2>Waiting for a Resolution</h2>
+<p class="small muted">Not on the register yet: each takes effect, and its certificates are prepared, once its resolution is signed.</p>
+<div class="tbl"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Class</th><th>From</th><th>To</th><th>Shares</th><th>Resolution</th></tr></thead><tbody>
+{% for t in pending %}<tr><td>{{ t.date|date:"j M Y" }}</td><td>{{ t.get_kind_display }}</td><td>{{ t.share_class }}</td><td>{{ t.from_party|default:"–" }}</td><td>{{ t.to_party|default:"–" }}</td><td class="num">{{ t.shares }}</td><td><a href="{% url 'cadence:resolution' t.resolution.pk %}">{{ t.resolution.title }}</a> <span class="pill soon">{{ t.resolution.get_status_display }}</span></td></tr>{% endfor %}</tbody></table></div>{% endif %}
 <h2>Issues and Transfers</h2>
 <div class="tbl"><table class="stack"><thead><tr><th>Date</th><th>Kind</th><th>Class</th><th>From</th><th>To</th><th>Shares</th><th>Certificate</th><th>Resolution</th></tr></thead><tbody>
-{% for t in transactions %}<tr><td>{{ t.date|date:"j M Y" }}</td><td>{{ t.get_kind_display }}</td><td>{{ t.share_class }}</td><td>{{ t.from_party|default:"–" }}</td><td>{{ t.to_party|default:"–" }}</td><td class="num">{{ t.shares }}</td><td>{{ t.certificate|default:"–" }}</td><td>{% if t.resolution %}{{ t.resolution.number|default:t.resolution.title }}{% else %}–{% endif %}</td></tr>
+{% for t in transactions %}<tr><td>{{ t.date|date:"j M Y" }}</td><td>{{ t.get_kind_display }}</td><td>{{ t.share_class }}</td><td>{{ t.from_party|default:"–" }}</td><td>{{ t.to_party|default:"–" }}</td><td class="num">{{ t.shares }}</td><td>{{ t.certificate|default:"–" }}</td><td>{% if t.resolution %}{{ t.resolution.number|default:t.resolution.title }}{% elif t.prior_record %}<span class="small muted">Earlier records</span>{% else %}–{% endif %}</td></tr>
 {% empty %}<tr><td colspan="8" class="muted">Nothing recorded yet.</td></tr>{% endfor %}</tbody></table></div>
 <div class="grid g2" style="margin-top:14px">
 {% if perms.compliance.add_sharetransaction and classes %}<details class="card"{% if show_tx %} open{% endif %}><summary><b>+ Record Issue or Transfer</b></summary>
 <form method="post" class="form" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="form" value="tx">{% if tx_form.non_field_errors %}<div class="msg error">{{ tx_form.non_field_errors|join:" " }}</div>{% endif %}
 {% for f in tx_form %}{% include "cadence/_field.html" %}{% endfor %}
-<p class="small muted">Issue: To only. Transfer: From and To. Buy-back or cancellation: From only. <a href="{% url 'compliance:party_new' %}?next={{ request.path|urlencode }}">+ New Party</a></p>
+<p class="small muted">Issue: To only. Transfer: From and To. Buy-back or cancellation: From only. Every entry needs an approving resolution and stays pending until it is signed. <a href="{% url 'compliance:party_new' %}?next={{ request.path|urlencode }}">+ New Party</a></p>
 <div><button class="btn">Record</button></div></form></details>{% endif %}
 {% if perms.compliance.add_shareclass %}<details class="card"{% if show_class %} open{% endif %}><summary><b>+ Share Class</b></summary>
 <form method="post" class="form" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="form" value="class">{% for f in class_form %}{% include "cadence/_field.html" %}{% endfor %}<div><button class="btn">Add Class</button></div></form></details>{% endif %}

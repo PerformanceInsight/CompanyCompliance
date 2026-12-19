@@ -111,7 +111,7 @@ def _securities(company, at, st, can_see_details=True):
                         f"{r['shares']:,}".replace(",", " "), registers.pct(r["class_percent"]),
                         registers.pct(r["percent"]), r["certificates"] or "–"] for r in registers.holders(company, at)]))
     out.append(Paragraph("Issues and Transfers", st["h2"]))
-    tx = ShareTransaction.objects.filter(company=company, date__lte=at).select_related(
+    tx = registers.effective(ShareTransaction.objects.filter(company=company, date__lte=at)).select_related(
         "share_class", "from_party", "to_party", "resolution")
     out.append(_table(["Date", "Kind", "Class", "From", "To", "Shares", "Consideration", "Certificate"],
                       [[_d(t.date), t.get_kind_display(), t.share_class.name, t.from_party or "–", t.to_party or "–",

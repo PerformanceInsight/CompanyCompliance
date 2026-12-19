@@ -222,3 +222,91 @@ class CertificateScreens(CertificateBase):
             with schema_context("public"):
                 other.delete(force_drop=True)
             self.back()
+
+
+class ApprovalTests(CertificateBase):
+    """Every issue and transfer is approved by a resolution: pending (not on the register, but reserving its shares)
+    until it is signed, void once it fails or is withdrawn."""
+
+    def resolution(self, title="Approve"):
+        from cadence.models import Resolution
+
+        return Resolution.objects.create(company=self.company, meeting_type=self.board_type, title=title,
+                                         wording="RESOLVED THAT ...", status=Resolution.CIRCULATING)
+
+    def test_pending_until_signed_then_certificates_follow(self):
+        from cadence.models import Resolution
+        from compliance import registers
+
+        self.tx(date(2015, 3, 3), ShareTransaction.ISSUE, to=self.trust, shares=205)
+        first = self.issued(self.trust)
+        res = self.resolution()
+        t = registers.record(ShareTransaction(company=self.company, share_class=self.ordinary, date=date(2026, 12, 1),
+                                              kind=ShareTransaction.TRANSFER, from_party=self.trust,
+                                              to_party=self.phoenix, shares=55, resolution=res))
+        self.assertTrue(t.pending)
+        self.assertEqual(registers.holdings(self.company, date(2027, 1, 1)), {(self.trust.pk, self.ordinary.pk): 205})
+        self.assertEqual(list(registers.pending_transactions(self.company)), [t])
+        first.refresh_from_db()
+        self.assertEqual(first.status, ShareCertificate.ISSUED)               # nothing happens yet
+        with self.assertRaises(ValidationError):                                # the 55 are reserved
+            self.tx(date(2026, 12, 2), ShareTransaction.TRANSFER, frm=self.trust, to=self.sipho, shares=151)
+        res.status, res.number = Resolution.SIGNED, "RES-2026-001"
+        res.save()
+        first.refresh_from_db()
+        self.assertEqual(first.status, ShareCertificate.CANCELLED)
+        self.assertEqual(registers.holdings(self.company, date(2027, 1, 1))[(self.phoenix.pk, self.ordinary.pk)], 55)
+        drafts = {c.holder: c.shares for c in ShareCertificate.objects.filter(status=ShareCertificate.DRAFT)}
+        self.assertEqual(drafts, {self.trust: 150, self.phoenix: 55})
+        res.save()                                                              # saved again: nothing twice
+        self.assertEqual(ShareCertificate.objects.filter(status=ShareCertificate.DRAFT).count(), 2)
+
+    def test_authorised_shares_count_pending_issues_and_a_failed_resolution_voids(self):
+        from cadence.models import Resolution
+        from compliance import registers
+
+        self.tx(date(2015, 3, 3), ShareTransaction.ISSUE, to=self.trust, shares=205)       # Simpology: 205 of 1000
+        res = self.resolution("Issue 795")
+        registers.record(ShareTransaction(company=self.company, share_class=self.ordinary, date=date(2026, 12, 1),
+                                          kind=ShareTransaction.ISSUE, to_party=self.phoenix, shares=795,
+                                          resolution=res))
+        self.assertEqual(registers.issued(self.company, date(2027, 1, 1), self.ordinary), 205)
+        with self.assertRaises(ValidationError):
+            self.tx(date(2026, 12, 2), ShareTransaction.ISSUE, to=self.sipho, shares=1)
+        Resolution.objects.filter(pk=res.pk).update(status=Resolution.WITHDRAWN)
+        self.tx(date(2026, 12, 2), ShareTransaction.ISSUE, to=self.sipho, shares=1)        # room again
+        self.assertEqual(list(registers.pending_transactions(self.company)), [])
+
+    def test_the_screen_asks_for_a_resolution_or_drafts_one(self):
+        from cadence.models import Resolution
+
+        c = self.web()
+        post = {"form": "tx", "t-kind": "issue", "t-date": "2026-12-01", "t-share_class": self.ordinary.pk,
+                "t-to_party": self.sipho.pk, "t-shares": "50", "t-consideration": "5000"}
+        page = c.post("/compliance/registers/shares/", post)
+        self.assertContains(page, "needs an approving resolution")
+        c.post("/compliance/registers/shares/", {**post, "t-draft_resolution": "on"})
+        self.back()
+        t = ShareTransaction.objects.get()
+        self.assertTrue(t.pending)
+        self.assertEqual(t.resolution.title, "Issue of 50 Ordinary shares to Sipho Nkosi")
+        self.assertIn("RESOLVED THAT the company issue 50 Ordinary shares to Sipho Nkosi for a consideration of "
+                      "R5,000.00", t.resolution.wording)
+        self.assertEqual(t.resolution.meeting_type, self.board_type)
+        c = self.web()
+        page = c.get("/compliance/registers/shares/")
+        self.assertContains(page, "Waiting for a Resolution")
+        self.back()
+        self.assertEqual(Resolution.objects.count(), 1)
+
+    def test_authorised_can_change_but_not_below_issued(self):
+        self.tx(date(2015, 3, 3), ShareTransaction.ISSUE, to=self.trust, shares=205)
+        c = self.web()
+        url = f"/compliance/registers/shares/classes/{self.ordinary.pk}/"
+        self.assertEqual(c.get(url).status_code, 200)
+        self.assertContains(c.post(url, {"name": "Ordinary shares", "authorised": "200", "voting": "on"}),
+                            "can&#x27;t be less")
+        c.post(url, {"name": "Ordinary shares", "authorised": "2000", "voting": "on"})
+        self.back()
+        self.ordinary.refresh_from_db()
+        self.assertEqual(self.ordinary.authorised, 2000)

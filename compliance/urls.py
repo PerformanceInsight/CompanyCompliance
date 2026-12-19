@@ -13,6 +13,7 @@ urlpatterns = [
     path("registers/directors/", reg.directors, name="directors"),
     path("registers/directors/<int:pk>/", reg.director_edit, name="director_edit"),
     path("registers/shares/", reg.shares, name="shares"),
+    path("registers/shares/classes/<int:pk>/", reg.share_class_edit, name="share_class_edit"),
     path("registers/certificates/", certs.certificate_list, name="certificates"),
     path("registers/certificates/new/", certs.certificate_new, name="certificate_new"),
     path("registers/certificates/check/", certs.certificate_check, name="certificate_check"),
