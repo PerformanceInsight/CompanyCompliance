@@ -272,6 +272,23 @@ class LinkAndRecordTests(Base):
         r = anon.get(f"/go/{self.tenant.schema_name}/", {"to": "/admin/people/"})
         self.assertTrue(r.url.startswith("/login/?next="))
 
+    def test_an_email_only_printed_is_not_recorded_as_sent(self):
+        import contextlib
+        import io
+
+        from django.test import override_settings
+        from records import notify
+
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend"):
+            with contextlib.redirect_stdout(io.StringIO()):   # the console backend prints the email
+                note = notify.send(account=self.tenant, email="a@simpology.test", kind="test", subject="Hi",
+                                       heading="Hi", paragraphs=["Test"])
+        self.assertEqual(note.status, Notification.FAILED)
+        self.assertIn("EMAIL_HOST", note.error)
+        note = notify.send(account=self.tenant, email="a@simpology.test", kind="test", subject="Hi",
+                           heading="Hi", paragraphs=["Test"])
+        self.assertEqual(note.status, Notification.SENT)
+
     def test_documents_are_hashed_versioned_and_checked(self):
         doc = documents.store(SimpleUploadedFile("moi.pdf", b"%PDF-1 original"), title="MOI", user=self.admin,
                               node=self.company)

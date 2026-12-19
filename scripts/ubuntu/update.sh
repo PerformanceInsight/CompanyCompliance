@@ -35,3 +35,5 @@ systemctl is-active --quiet pi-company && echo "Running: $(git log -1 --format='
   || { echo "The app did not start: see  journalctl -u pi-company -n 50"; exit 1; }
 systemctl is-active --quiet pi-company-worker \
   || echo "The worker did not start: see  journalctl -u pi-company-worker -n 50"
+grep -qE '^EMAIL_HOST=.+' .env \
+  || echo "Emails are NOT sent: EMAIL_HOST is empty in $APP_DIR/.env. Fill in the EMAIL_ lines, restart, then run: .venv/bin/python manage.py check_email you@example.com"
