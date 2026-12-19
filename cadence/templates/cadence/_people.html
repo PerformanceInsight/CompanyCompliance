@@ -5,11 +5,12 @@
     {% if run and m.editable and not a.external %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}">{% csrf_token %}<input type="hidden" name="key" value="{{ a.key|yesno:'0,1' }}"><button class="btn sm ghost" title="Key attendee: may take decisions and counts for quorum" aria-pressed="{{ a.key|yesno:'true,false' }}">{% if a.key %}<span class="star">★</span>{% else %}☆{% endif %}</button></form>{% elif a.key %}<span class="star" title="Key attendee">★</span>{% endif %}
     <div class="who"><b>{{ a.person }}</b><div class="small muted">{{ a.person.job_title|default:a.person.organisation }}{% if a.external %} · external, views and attends only{% endif %}</div></div>
     {% if run and m.editable %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}" class="row" style="flex:1;min-width:180px">{% csrf_token %}<input name="reason" value="{{ a.reason }}" placeholder="Why are they here?" style="flex:1" aria-label="Why {{ a.person }} is here"><button class="btn sm ghost">Save</button></form>{% else %}<span class="small muted" style="flex:1">{{ a.reason }}</span>{% endif %}
-    <span class="pill {% if a.response == 'accepted' %}valid{% elif a.response == 'declined' %}expired{% elif a.response == 'tentative' %}soon{% else %}missing{% endif %}">{{ a.get_response_display }}</span>
+    <span class="pill {% if a.response == 'accepted' %}valid{% elif a.response == 'declined' %}expired{% elif a.response == 'tentative' %}soon{% else %}missing{% endif %}">{{ a.get_response_display }}</span>{% if a.response_via == 'calendar' %}<span class="small muted" title="Answered in the calendar invite">by calendar</span>{% endif %}
     {% if a.attendance %}<span class="pill info">{{ a.get_attendance_display }}{% if a.minutes_late %}, {{ a.minutes_late }} min{% endif %}</span>{% endif %}
     {% if run and m.editable %}<form method="post" action="{% url 'cadence:attendee_change' m.pk a.pk %}">{% csrf_token %}<input type="hidden" name="remove" value="1"><button class="x" aria-label="Remove {{ a.person }}">×</button></form>{% endif %}
   </div>{% empty %}<p class="muted">Nobody invited yet.</p>{% endfor %}
-  <p class="small muted" style="margin-bottom:0"><span class="star">★</span> Key attendee (decision authority). Quorum: {{ quorum }}.</p>
+  <p class="small muted" style="margin-bottom:0"><span class="star">★</span> Key attendee (decision authority). Quorum: {{ quorum }}.{% if m.calendar_event_id %} Replies to the calendar invite count too (read every few minutes{% if m.replies_checked %}, last {{ m.replies_checked|timesince }} ago{% endif %}).{% endif %}</p>
+  {% if run and m.calendar_event_id and m.status in reply_statuses %}<form method="post" action="{% url 'cadence:calendar_replies' m.pk %}" data-busy="Reading…" style="margin-top:8px">{% csrf_token %}<button class="btn sm ghost">Check Calendar Replies</button></form>{% endif %}
 </div>
 {% if run and m.editable %}
 <div class="card">

@@ -1,7 +1,11 @@
 """Calendar invites and online meeting links (design: Integrations; spikes in project files spikes/release1/).
 
 Every provider sits behind the same small adapter, so the meeting workflow doesn't care which one a company uses:
-`create(meeting)` → (event id, join link), `move(meeting)`, `cancel(meeting, note)`.
+`create(meeting)` → (event id, join link), `move(meeting)`, `cancel(meeting, note)`, `replies(meeting)`.
+
+Calendar replies (`replies`): the worker reads each attendee's Accept / Tentative / Decline from the organiser's event
+(services.sync_replies), so a reply in Outlook or Zoho counts like the app's own Accept / Send an apology. It only
+goes that way: neither Graph nor Zoho lets the organiser set an attendee's reply on the attendee's behalf.
 
 - Microsoft 365: Graph calendar event with `isOnlineMeeting` + `teamsForBusiness` gives the Teams link in one call.
   Lesson from the spike: never rewrite an online meeting's body (it kills the Teams join block); a reschedule
@@ -189,6 +193,11 @@ class Adapter:
     def cancel(self, meeting, note):
         raise NotImplementedError
 
+    def replies(self, meeting):
+        """{email (lower case): (response, when or None)} from the event's attendees, response one of
+        Attendee.RESPONSES; the organiser's own row is left out."""
+        raise NotImplementedError
+
 
 def _attendee_emails(meeting):
     emails = []
@@ -251,6 +260,29 @@ class Microsoft(Adapter):
 
     def cancel(self, meeting, note):
         self._call("POST", f"/me/events/{meeting.calendar_event_id}/cancel", {"comment": note or "Cancelled."})
+
+    # responseStatus.response: none, organizer, tentativelyAccepted, accepted, declined, notResponded
+    ANSWERS = {"accepted": "accepted", "tentativelyAccepted": "tentative", "declined": "declined",
+               "none": "pending", "notResponded": "pending"}
+
+    def replies(self, meeting):
+        from django.utils.dateparse import parse_datetime
+
+        ev = self._call("GET", f"/me/events/{meeting.calendar_event_id}?$select=attendees")
+        out = {}
+        for a in ev.get("attendees") or []:
+            email = ((a.get("emailAddress") or {}).get("address") or "").lower()
+            status = a.get("status") or {}
+            answer = self.ANSWERS.get(status.get("response") or "none")
+            if not email or answer is None:
+                continue
+            when = parse_datetime(status.get("time") or "")
+            if when is not None and when.tzinfo is None:
+                when = when.replace(tzinfo=dt_timezone.utc)
+            if when is not None and when.year < 2000:   # Graph's "never" is 0001-01-01
+                when = None
+            out[email] = (answer, when)
+        return out
 
 
 class Zoho(Adapter):
@@ -377,6 +409,21 @@ class Zoho(Adapter):
     def cancel(self, meeting, note):
         cal, uid = self._split(meeting.calendar_event_id)
         self._call("DELETE", f"/calendars/{cal}/events/{uid}", headers={"etag": str(self._event(cal, uid)["etag"])})
+
+    # attendees[].status: NEEDS-ACTION, ACCEPTED, TENTATIVE, DECLINED (Zoho gives no time for a reply)
+    ANSWERS = {"ACCEPTED": "accepted", "TENTATIVE": "tentative", "DECLINED": "declined", "NEEDS-ACTION": "pending"}
+
+    def replies(self, meeting):
+        cal, uid = self._split(meeting.calendar_event_id)
+        ev = self._event(cal, uid)
+        organiser = (ev.get("organizer") or "").lower()
+        out = {}
+        for a in ev.get("attendees") or []:
+            email = (a.get("email") or "").lower()
+            answer = self.ANSWERS.get(str(a.get("status") or "NEEDS-ACTION").upper())
+            if email and answer and email != organiser:
+                out[email] = (answer, None)
+        return out
 
 
 ADAPTERS = {"microsoft": Microsoft, "zoho": Zoho}

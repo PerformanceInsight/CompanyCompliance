@@ -1,7 +1,8 @@
 """The always-on worker (design: "a small always-on worker for transcription"): systemd service pi-company-worker on
 Ubuntu, started by start.sh on a Mac. Every WORKER_SECONDS it goes through the active accounts: joins recordings
 whose browser went away, sends saved recordings to the transcription service, collects finished transcripts and
-deletes the copies there; agenda emails a restart dropped go out; written resolutions reach their deadline here too, and Zoho Sign requests are checked
+deletes the copies there; agenda emails a restart dropped go out; attendees' calendar replies are read into their
+response (every REPLIES_CHECK_SECONDS per meeting); written resolutions reach their deadline here too, and Zoho Sign requests are checked
 (every SIGN_CHECK_SECONDS; the office server can't take Zoho's webhooks). `--once` does one pass (the daily jobs use it as a catch-up)."""
 import logging
 import time
@@ -23,6 +24,7 @@ def one_pass(stdout=None):
         try:
             with tenant_context(account):
                 services.deliver_waiting(account)   # agenda emails a restart dropped
+                services.sync_replies_due()         # Accept / Decline in Outlook or Zoho Calendar
                 results[account.schema_name] = transcribe.run_once()
                 zoho_sign.poll(account)        # signed or declined in Zoho Sign: before the deadline check
                 resolutions.daily(account)     # written resolutions: reminders, lapse or issue at the deadline

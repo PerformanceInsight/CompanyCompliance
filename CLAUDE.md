@@ -83,6 +83,11 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   version at a time per meeting (meeting row locked to claim it). The worker and daily jobs send versions left
   waiting over a minute (`deliver_waiting`) and mark one stuck "going out" 15 minutes as Failed (Send Again on the
   meeting page). Tests send straight away (`DELIVER_IN_BACKGROUND` is off under `manage.py test`).
+- Calendar replies (`services.sync_replies`, adapters' `replies`): the worker (every REPLIES_CHECK_SECONDS per
+  meeting) and daily jobs read Accept / Tentative / Decline from the organiser's Graph or Zoho event into
+  `Attendee.response` (`response_via` app/calendar). A calendar reply counts when it differs from the one read last
+  time (`calendar_response`) and, where Graph gives its time, is later than the app's answer: latest wins. One way
+  only: neither API lets the organiser set an attendee's reply. Check Calendar Replies on the Attendees tab.
 - Slow buttons: put `data-busy="Sending…"` on the form (script in `core/base.html`): the button shows the text with
   a spinner and can't be pressed twice.
 

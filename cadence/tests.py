@@ -450,6 +450,109 @@ class CalendarTests(Base):
         self.assertEqual(calendars.Zoho.links({"x": [{"y": "Join: https://meet.zoho.eu/abcd-efg-hij now"}]})[0],
                          "https://meet.zoho.eu/abcd-efg-hij")
 
+    def test_teams_replies_count_as_responses_and_the_latest_answer_wins(self):
+        fake = FakeGraph()
+        with mock.patch.object(calendars, "_http", fake):
+            m = self.sent(venue=Meeting.TEAMS)
+        Attendee.objects.get_or_create(meeting=m, person=self.pieter)
+        board = {a.person.email: a for a in m.attendees.select_related("person")}
+        self.assertIn(self.thandi.email, board)
+        # Pieter answered in the app this morning; Thandi accepts in Outlook, Pieter declines there later
+        services.respond(board[self.pieter.email], Attendee.ACCEPTED)
+        later = (timezone.now() + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%S.0000000")
+        answers = {"attendees": [
+            {"emailAddress": {"address": "Thandi@Simpology.test"},
+             "status": {"response": "accepted", "time": "0001-01-01T00:00:00Z"}},
+            {"emailAddress": {"address": self.pieter.email}, "status": {"response": "declined", "time": later}},
+            {"emailAddress": {"address": self.me.email}, "status": {"response": "organizer"}},
+            {"emailAddress": {"address": "nobody@x.test"}, "status": {"response": "accepted"}}]}
+
+        def graph(method, url, **kw):
+            if "oauth2" in url:
+                return {"access_token": "at"}
+            self.assertEqual(method, "GET")
+            self.assertIn("/me/events/EV1?$select=attendees", url)
+            return answers
+        with mock.patch.object(calendars, "_http", graph):
+            self.assertEqual(services.sync_replies_due(), 2)
+            self.assertEqual(services.sync_replies_due(), 0)          # checked a moment ago: not again yet
+            thandi = m.attendees.get(person=self.thandi)
+            self.assertEqual((thandi.response, thandi.response_via), (Attendee.ACCEPTED, Attendee.CALENDAR))
+            self.assertEqual(m.attendees.get(person=self.pieter).response, Attendee.DECLINED)
+            self.assertEqual(m.attendees.get(person=self.me).response, Attendee.PENDING)   # organiser row skipped
+            # Thandi then sends an apology in the app: the unchanged calendar answer doesn't undo it
+            services.respond(thandi, Attendee.DECLINED, "Away")
+            self.assertEqual(services.sync_replies_due(force=True), 0)
+            thandi.refresh_from_db()
+            self.assertEqual((thandi.response, thandi.response_via), (Attendee.DECLINED, Attendee.APP))
+            # ...until she changes it in the calendar
+            answers["attendees"][0]["status"] = {"response": "tentativelyAccepted",
+                                                 "time": later}
+            self.assertEqual(services.sync_replies_due(force=True), 1)
+            self.assertEqual(m.attendees.get(person=self.thandi).response, Attendee.TENTATIVE)
+            page = self.web().get(f"/meetings/{m.pk}/?tab=people").content.decode()
+            self.assertIn("by calendar", page)
+            self.assertIn("Check Calendar Replies", page)
+
+    def test_an_older_calendar_reply_does_not_override_a_newer_app_answer(self):
+        with mock.patch.object(calendars, "_http", FakeGraph()):
+            m = self.sent(venue=Meeting.TEAMS)
+        a = m.attendees.get(person=self.thandi)
+        services.respond(a, Attendee.DECLINED)
+        earlier = (timezone.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        answer = {"attendees": [{"emailAddress": {"address": self.thandi.email},
+                                 "status": {"response": "accepted", "time": earlier}}]}
+        with mock.patch.object(calendars, "_http", lambda meth, url, **kw: {"access_token": "at"} if "oauth2" in url
+                               else answer):
+            self.assertEqual(services.sync_replies(m), 0)
+        a.refresh_from_db()
+        self.assertEqual((a.response, a.calendar_response), (Attendee.DECLINED, Attendee.ACCEPTED))
+
+    def test_zoho_replies_count_and_a_calendar_failure_is_only_logged(self):
+        CalendarConnection.objects.create(company=self.company, provider="zoho", token=calendars.encrypt("zrt"),
+                                          accounts_server="https://accounts.zoho.eu")
+        event = {"uid": "U1", "etag": 1, "organizer": self.me.email, "attendees": [
+            {"email": self.me.email, "status": "ACCEPTED"},
+            {"email": self.thandi.email, "status": "DECLINED"},
+            {"email": self.pieter.email, "status": "NEEDS-ACTION"}]}
+        broken = {"on": False}
+
+        def fake(method, url, *, data=None, form=None, headers=None):
+            if broken["on"]:
+                raise calendars.CalendarError("Could not reach calendar.zoho.eu")
+            if "oauth" in url:
+                return {"access_token": "at"}
+            if url.endswith("/calendars"):
+                return {"calendars": [{"uid": "CAL", "isdefault": True}]}
+            return {"events": [event]}
+
+        with self.settings(ZOHO_CLIENT_ID="z", ZOHO_CLIENT_SECRET="s"), mock.patch.object(calendars, "_http", fake):
+            m = self.sent(venue=Meeting.ZOHO)
+            Attendee.objects.get_or_create(meeting=m, person=self.pieter)
+            self.assertEqual(services.sync_replies(m), 1)
+            self.assertEqual(m.attendees.get(person=self.thandi).response, Attendee.DECLINED)
+            self.assertEqual(m.attendees.get(person=self.me).response, Attendee.PENDING)   # the organiser
+            self.assertEqual(m.attendees.get(person=self.pieter).calendar_response, Attendee.PENDING)
+            broken["on"] = True
+            self.assertEqual(services.sync_replies(m), 0)
+        m.refresh_from_db()
+        self.assertEqual(m.status, Meeting.SENT)
+        self.assertIsNotNone(m.replies_checked)
+
+    def test_no_replies_are_read_without_an_event_or_after_the_meeting(self):
+        with mock.patch.object(calendars, "_http", FakeGraph()):
+            m = self.sent(venue=Meeting.TEAMS)
+        Meeting.objects.filter(pk=m.pk).update(status=Meeting.CLOSED)
+
+        def never(*a, **k):
+            raise calendars.CalendarError("no call expected")
+        with mock.patch.object(calendars, "_http", never):
+            no_event = self.sent()                       # the invite failed: an .ics went out, no event
+            self.assertEqual(no_event.calendar_event_id, "")
+        with mock.patch.object(calendars, "_http", mock.Mock(side_effect=AssertionError("no call expected"))):
+            self.assertEqual(services.sync_replies_due(force=True), 0)
+            self.assertEqual(services.sync_replies(no_event), 0)
+
     def test_start_zoho_meeting_goes_through_sign_in_and_short_links_are_found(self):
         m = Meeting(online_host_link="https://meeting.zoho.eu/meeting/meeting-start?key=1032560176")
         self.assertEqual(m.host_start_url, "https://accounts.zoho.eu/signin?servicename=ZohoMeeting&serviceurl="

@@ -572,8 +572,67 @@ def respond(attendee, response, note=""):
     if response not in dict(Attendee.RESPONSES) or response == Attendee.PENDING:
         raise ValidationError("Choose a response.")
     attendee.response, attendee.response_note = response, note.strip()[:300]
-    attendee.responded = timezone.now()
-    attendee.save(update_fields=["response", "response_note", "responded"])
+    attendee.responded, attendee.response_via = timezone.now(), Attendee.APP
+    attendee.save(update_fields=["response", "response_note", "responded", "response_via"])
+
+
+# ---------------------------------------------------------------- calendar replies into the app
+
+REPLY_STATUSES = (Meeting.SENT, Meeting.ROOM_OPEN, Meeting.IN_PROGRESS)
+
+
+def sync_replies(m):
+    """Read the attendees' Accept / Tentative / Decline from the organiser's calendar event into their response, so
+    either route counts. A calendar reply is taken when it is new: different from the one read last time (and, where
+    Microsoft gives its time, later than the app's answer). So the latest answer wins, whichever route it came by.
+    Returns the number of responses changed; a calendar failure is kept on the meeting, never raised."""
+    from cadence import calendars
+
+    if not m.calendar_event_id:
+        return 0
+    adapter = calendars.adapter_for(m)
+    if adapter is None or adapter.conn.provider != m.calendar_provider:
+        return 0
+    try:
+        replies = adapter.replies(m)
+    except calendars.CalendarError as exc:
+        log.warning("Reading calendar replies of meeting %s failed: %s", m.pk, exc)
+        Meeting.objects.filter(pk=m.pk).update(replies_checked=timezone.now())
+        return 0
+    changed = 0
+    for a in m.attendees.select_related("person"):
+        found = replies.get((a.person.email or "").lower())
+        if found is None:
+            continue
+        answer, when = found
+        if answer == a.calendar_response:
+            continue
+        fields = ["calendar_response"]
+        a.calendar_response = answer
+        newer = when is None or a.responded is None or when > a.responded
+        if answer != Attendee.PENDING and answer != a.response and newer:
+            a.response, a.response_note, a.response_via = answer, "", Attendee.CALENDAR
+            a.responded = when or timezone.now()
+            fields += ["response", "response_note", "response_via", "responded"]
+            changed += 1
+        a.save(update_fields=fields)
+    Meeting.objects.filter(pk=m.pk).update(replies_checked=timezone.now())
+    return changed
+
+
+def sync_replies_due(force=False):
+    """Worker (every REPLIES_CHECK_SECONDS per meeting) and daily jobs (force): meetings with a calendar event whose
+    agenda is out and that haven't ended."""
+    now = timezone.now()
+    qs = Meeting.objects.filter(status__in=REPLY_STATUSES, start__gte=now - timedelta(days=1)).exclude(
+        calendar_event_id="")
+    if not force:
+        due = now - timedelta(seconds=settings.REPLIES_CHECK_SECONDS)
+        qs = qs.filter(Q(replies_checked__isnull=True) | Q(replies_checked__lte=due))
+    changed = 0
+    for m in qs.select_related("node"):
+        changed += sync_replies(m)
+    return changed
 
 
 # ---------------------------------------------------------------- tabling before the meeting

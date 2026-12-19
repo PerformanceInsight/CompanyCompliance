@@ -18,6 +18,7 @@ urlpatterns = [
     path("<int:pk>/cancel/", views.meeting_cancel, name="meeting_cancel"),
     path("<int:pk>/calendar/", views.calendar_retry, name="calendar_retry"),
     path("<int:pk>/send-again/", views.delivery_retry, name="delivery_retry"),
+    path("<int:pk>/calendar-replies/", views.calendar_replies, name="calendar_replies"),
     path("<int:pk>/send-state/", views.delivery_state, name="delivery_state"),
     path("<int:pk>/respond/", views.respond, name="respond"),
     path("<int:pk>/table/", views.table, name="table"),

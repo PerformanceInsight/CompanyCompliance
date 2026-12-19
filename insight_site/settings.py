@@ -251,6 +251,7 @@ ASSEMBLYAI_SPEECH_MODELS = [x.strip() for x in env("ASSEMBLYAI_SPEECH_MODELS", "
 TRANSCRIPT_LANGUAGE = env("TRANSCRIPT_LANGUAGE", "").strip()
 WORKER_SECONDS = int(env("WORKER_SECONDS", "20"))   # how often the worker looks for recordings to transcribe
 SIGN_CHECK_SECONDS = int(env("SIGN_CHECK_SECONDS", "300"))   # how often the worker asks Zoho Sign about a waiting request
+REPLIES_CHECK_SECONDS = int(env("REPLIES_CHECK_SECONDS", "300"))   # how often the worker reads a meeting's calendar replies
 # Agenda emails and calendar invites go out in a thread after Finalise and Send answers (the worker catches up
 # anything a restart dropped). Tests send straight away.
 DELIVER_IN_BACKGROUND = env_bool("DELIVER_IN_BACKGROUND", True) and sys.argv[1:2] != ["test"]
