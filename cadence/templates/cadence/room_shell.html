@@ -17,7 +17,7 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
 (function () {
   var CSRF = "{{ csrf_token }}", PK = {{ m.pk }};
   var URLS = {start: "{% url 'cadence:recording_start' m.pk %}", base: "{% url 'cadence:recording_status' m.pk %}"};
-  var CHUNK_MS = 5000, frame = document.getElementById("room");
+  var CHUNK_MS = 5000, frame = document.getElementById("room"), ROOM = "{% url 'cadence:room' m.pk %}", gen = 0;
   var ctx = null, dest = null, mic = null, micPromise = null, micSource = null, call = null, recorder = null, wakeLock = null;
   var recId = null, part = 0, seq = -1, pending = new Map(), sending = false, armed = false, closing = false, then = null;
   var S = {phase: "idle", since: 0, error: "", call: false, queue: 0, log: []};
@@ -27,7 +27,28 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
   function log(t) { S.log.push(new Date().toTimeString().slice(0, 8) + " " + t); if (S.log.length > 50) S.log.shift(); }
   function tell() {
     S.queue = pending.size;
-    try { if (frame.contentWindow && frame.contentWindow.recUpdate) frame.contentWindow.recUpdate(S); } catch (e) {}
+    /* Only this meeting's room shows this recorder's state (the frame may have moved on to another page). */
+    try { var w = frame.contentWindow; if (w && w.recMeeting === PK && w.recUpdate) w.recUpdate(S); } catch (e) {}
+  }
+  /* Give the microphone (and call audio) back: the browser and the Mac stop showing it in use. */
+  function release() {
+    gen += 1;
+    [mic, call, dest && dest.stream].forEach(function (s) { if (s) s.getTracks().forEach(function (t) { t.stop(); }); });
+    if (micSource) { try { micSource.disconnect(); } catch (e) {} }
+    if (ctx) { try { ctx.close(); } catch (e) {} }
+    ctx = dest = mic = micPromise = micSource = call = null; S.call = false;
+    log("microphone released");
+  }
+  function framePath() { try { return frame.contentWindow.location.pathname; } catch (e) { return null; } }
+  /* Once nothing is recording, a frame that has moved away from this room no longer needs this page: show that page
+     on its own, so another meeting's room gets its own recorder. */
+  function leaveIfDone() {
+    var p = framePath();
+    if (!p || p === ROOM || window.cadenceRec.busy() || armed || S.phase === "paused") return;
+    try {
+      var u = new URL(frame.contentWindow.location.href); u.searchParams.delete("in");
+      location.replace(u.pathname + u.search + u.hash);
+    } catch (e) {}
   }
   function set(phase, error) { S.phase = phase; S.error = error || ""; if (phase === "recording") S.since = Date.now(); log(phase + (error ? ": " + error : "")); tell(); }
   function post(url, body, type) {
@@ -52,8 +73,11 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
   }
   function openMic() {
     if (mic) return Promise.resolve(mic);
+    var g = gen;
     if (!micPromise) micPromise = navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}})
-      .then(function (s) { mic = s; micSource = ctx.createMediaStreamSource(s); micSource.connect(dest); log("microphone: " + s.getAudioTracks()[0].label); return s; })
+      .then(function (s) {
+        if (g !== gen || !ctx) { s.getTracks().forEach(function (t) { t.stop(); }); throw new Error("released"); }
+        mic = s; micSource = ctx.createMediaStreamSource(s); micSource.connect(dest); log("microphone: " + s.getAudioTracks()[0].label); return s; })
       .catch(function (e) { micPromise = null; throw e; });
     return micPromise;
   }
@@ -61,6 +85,7 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
     context();
     return navigator.mediaDevices.getDisplayMedia({video: true, audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false},
       systemAudio: "include", windowAudio: "system", selfBrowserSurface: "exclude", surfaceSwitching: "include"}).then(function (s) {
+      if (!ctx) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
       var a = s.getAudioTracks(), v = s.getVideoTracks()[0];
       if (!a.length) { s.getTracks().forEach(function (t) { t.stop(); }); S.error = "No call audio was shared: tick “Share tab audio”."; tell(); return; }
       if (v) v.stop();
@@ -106,7 +131,8 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
       recId = null; recorder = null;
       if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
       var next = then; then = null;
-      if (next === "resume") start(); else set(next || "stopped");
+      if (next === "resume") start();
+      else { if (next !== "paused") release(); set(next || "stopped"); leaveIfDone(); }
     };
     recorder.start(CHUNK_MS);
     try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
@@ -114,7 +140,11 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
     set("recording");
   }
   function stopAs(next) {
-    if (!recorder || recorder.state !== "recording") { if (next !== "resume") set(next); return; }
+    if (!recorder || recorder.state !== "recording") {
+      if (next === "resume") return;
+      if (next !== "paused") release();
+      set(next); leaveIfDone(); return;
+    }
     then = next; set("saving"); recorder.stop();
   }
 
@@ -147,16 +177,17 @@ if (window.top !== window.self) location.replace("{{ frame_src|escapejs }}");
       history.replaceState(null, "", u.pathname + u.search + u.hash);
       document.title = frame.contentDocument.title;
     } catch (e) {}
-    tell();
+    tell(); leaveIfDone();
   });
   /* The meeting may be closed by someone else or on another device. */
   setInterval(function () {
-    if (!recorder) return;
+    if (!recorder && !mic && !armed) return;
     fetch(URLS.base, {credentials: "same-origin"}).then(function (r) { return r.json(); })
       .then(function (j) { window.cadenceRec.seen(j.status); }).catch(function () {});
   }, 10000);
   setInterval(tell, 1000);
   window.addEventListener("beforeunload", function (e) { if (window.cadenceRec.busy()) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("pagehide", function () { if (!recorder) release(); });
 })();
 </script>
 </body>

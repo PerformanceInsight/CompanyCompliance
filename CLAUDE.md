@@ -84,7 +84,9 @@ tenancy, licences, emails, scripts and look come from there. When in doubt, do i
   the browser's gesture: microphone, plus call audio in Chrome/Edge for online meetings) and it starts once the frame
   shows the meeting in progress; the room header shows Recording / Pause / Stop (Pause = end of a part, Resume =
   next part) and Start Recording only when it isn't recording. It mixes mic + shared call audio, uploads numbered
-  5 s chunks (kept once; retries ignored). Stop or a new part joins them (`recording.finish`, missing numbers kept); the worker joins
+  5 s chunks (kept once; retries ignored). Stop or the meeting's end stops every track and closes the AudioContext (mic released); the
+  recorder only updates its own meeting's room (`window.recMeeting`) and, once idle, leaves the shell when the frame
+  moves to another page, so another meeting gets its own recorder. Stop or a new part joins them (`recording.finish`, missing numbers kept); the worker joins
   parts whose browser went away. Files under `MEDIA_ROOT/<schema>/recordings/`, only through `recording_file` (run
   only). ffmpeg (if installed) remuxes so the file has a duration. `delete_expired` (daily jobs) deletes audio after
   `recording_retention_months`; transcripts stay. Chunk counters are written with `.update()` (no audit per chunk).

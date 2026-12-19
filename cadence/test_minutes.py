@@ -311,7 +311,10 @@ class MinutesScreenTests(Media):
         r = c.get(f"/meetings/{m.pk}/room/?at=roll")
         self.assertContains(r, 'id="room" src="/meetings/%d/room/?at=roll&amp;in=1"' % m.pk)
         self.assertContains(r, "cadenceRec")
+        self.assertContains(r, "function release()")  # gives the microphone back after the meeting
         self.assertContains(c.get(f"/meetings/{m.pk}/room/?in=1"), 'id="recUi"')
+        # the recorder only updates its own meeting's room, never another meeting opened in the same frame
+        self.assertContains(c.get(f"/meetings/{m.pk}/room/?in=1"), "window.recMeeting = %d;" % m.pk)
         self.assertContains(c.get(f"/meetings/{m.pk}/room/", headers={"Sec-Fetch-Dest": "iframe"}), 'id="recUi"')
         r = c.post(f"/meetings/{m.pk}/recording/start/", {"mime": "audio/webm"})
         rid = r.json()["id"]

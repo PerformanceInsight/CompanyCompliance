@@ -58,6 +58,7 @@
 {% if m.live %}
 <script>
 window.recLive = {{ rec.recording|yesno:"true,false" }};
+window.recMeeting = {{ m.pk }};  /* the recorder (room_shell.html) only updates its own meeting's room */
 {% if run and m.recording_on %}
 /* The recorder lives in the outer page (room_shell.html), so it keeps going while this page reloads. */
 function recEngine() { try { var r = window.parent !== window && window.parent.cadenceRec; return r && r.meeting === {{ m.pk }} ? r : null; } catch (e) { return null; } }
@@ -128,6 +129,12 @@ window.recUpdate = function (S) {
     }).catch(function () {});
   }, {% if run %}15000{% else %}5000{% endif %});
 })();
+</script>
+{% elif m.finished %}
+<script>
+/* The meeting has ended: if this page is still inside the recorder's page, tell it at once, so it saves the last
+   piece and gives the microphone back. */
+(function () { try { var r = window.parent !== window && window.parent.cadenceRec; if (r && r.meeting === {{ m.pk }}) r.seen("{{ m.status }}"); } catch (e) {} })();
 </script>
 {% endif %}
 {% endblock %}
