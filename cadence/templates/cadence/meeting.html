@@ -6,8 +6,8 @@
     <div><h1 style="margin-bottom:4px">{{ m.title }}</h1>{% for k, v in pill.items %}{% if k == m.status %}<span class="pill {{ v }}">{{ m.get_status_display }}</span>{% endif %}{% endfor %}
       {% if m.agenda_changed %} <span class="pill soon">Agenda changed, update not sent</span>{% endif %}</div>
     <div class="row">
-      {% if m.status == 'draft' and run %}<form method="post" action="{% url 'cadence:meeting_submit' m.pk %}">{% csrf_token %}<button class="btn lg"{% if problems %} disabled title="{{ problems|join:' ' }}"{% endif %}>{% if needs_chair and m.chair != me or needs_size %}Send for Approval{% elif needs_chair %}Approve as Chair and Send{% else %}Finalise and Send{% endif %}</button></form>{% endif %}
-      {% if m.status == 'sent' and m.agenda_changed and run %}<form method="post" action="{% url 'cadence:meeting_send_update' m.pk %}">{% csrf_token %}<button class="btn lg">Send Agenda Update</button></form>{% endif %}
+      {% if m.status == 'draft' and run %}<form method="post" action="{% url 'cadence:meeting_submit' m.pk %}" data-busy="{% if needs_chair and m.chair != me or needs_size %}Sending for Approval…{% else %}Sending…{% endif %}">{% csrf_token %}<button class="btn lg"{% if problems %} disabled title="{{ problems|join:' ' }}"{% endif %}>{% if needs_chair and m.chair != me or needs_size %}Send for Approval{% elif needs_chair %}Approve as Chair and Send{% else %}Finalise and Send{% endif %}</button></form>{% endif %}
+      {% if m.status == 'sent' and m.agenda_changed and run %}<form method="post" action="{% url 'cadence:meeting_send_update' m.pk %}" data-busy="Sending…">{% csrf_token %}<button class="btn lg">Send Agenda Update</button></form>{% endif %}
       {% if m.status == 'sent' and run %}<form method="post" action="{% url 'cadence:room_act' m.pk %}">{% csrf_token %}<input type="hidden" name="act" value="open"><button class="btn lg{% if m.agenda_changed %} ghost{% endif %}">Open Meeting Room</button></form>{% endif %}
       {% if m.live or m.status == 'closed' or m.status == 'adjourned' %}<a class="btn lg" href="{% url 'cadence:room' m.pk %}">{% if m.live %}{% if run %}Go to Meeting Room{% else %}Follow the Meeting{% endif %}{% else %}Meeting Summary{% endif %}</a>{% endif %}
       {% if m.online_link and not m.finished and not run %}<a class="btn ghost" href="{{ m.online_link }}" target="_blank" rel="noopener">Join {% if m.provider == 'microsoft' %}Teams{% elif m.provider == 'zoho' %}Zoho Meeting{% else %}Online{% endif %}</a>{% endif %}
@@ -32,13 +32,29 @@
 {% if m.status == 'draft' and run and not problems %}<div class="msg small">Sending creates agenda version 1, {% if m.provider %}puts the invite in the company's {% if m.provider == 'microsoft' %}Outlook{% else %}Zoho{% endif %} calendar with the online link{% else %}emails everyone a calendar invite{% endif %}, and links to this page. {% if needs_chair %}The {{ m.meeting_type }} type needs the chair's approval first.{% endif %}{% if needs_size %} More than {{ size_limit }} attendees: a manager approves first.{% endif %}</div>{% endif %}
 {% if flagged and m.editable %}<div class="msg warning">{{ attendees|length }} attendees: above {{ m.meeting_type.notify_over }}. Fewer people make a cheaper meeting.</div>{% endif %}
 {% for other, names in clashes %}<div class="msg error">Clashes with <a href="{% url 'cadence:meeting' other.pk %}">{{ other.title }}</a> ({{ other.start|time:"H:i" }}) for {{ names|join:", " }}.</div>{% endfor %}
-{% if m.calendar_error and run %}<div class="msg error"><b>The calendar invite didn't go through:</b> {{ m.calendar_error }} Everyone still got the email invitation. <form class="inline" method="post" action="{% url 'cadence:calendar_retry' m.pk %}">{% csrf_token %}<button class="btn sm ghost">Try Again</button></form></div>{% endif %}
+{% if delivery and run %}{% if delivery.delivery == 'failed' %}<div class="msg error"><b>Agenda version {{ delivery.number }} didn't finish going out.</b> Some people may not have the email or calendar invite. <form class="inline" method="post" action="{% url 'cadence:delivery_retry' m.pk %}" data-busy="Sending…">{% csrf_token %}<button class="btn sm ghost">Send Again</button></form></div>
+{% else %}<div class="msg" id="delivering" role="status"><b>Sending the invitations…</b> You can carry on; this page updates when they are out.</div>
+<script>
+(function () {   /* ask every 2 s (for up to 3 minutes); reload once they are out unless you started typing */
+  var typed = false, tries = 0, box = document.getElementById("delivering");
+  document.addEventListener("input", function () { typed = true; });
+  function ask() {
+    fetch("{% url 'cadence:delivery_state' m.pk %}", {credentials: "same-origin"}).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.busy) { if (++tries < 90) setTimeout(ask, 2000); return; }
+      if (!typed) { location.reload(); return; }
+      box.innerHTML = "<b>The invitations are out.</b> <a href=\"\">Refresh</a> to see the latest.";
+    }).catch(function () { if (++tries < 90) setTimeout(ask, 4000); });
+  }
+  setTimeout(ask, 2000);
+})();
+</script>{% endif %}{% endif %}
+{% if m.calendar_error and run %}<div class="msg error"><b>The calendar invite didn't go through:</b> {{ m.calendar_error }} Everyone still got the email invitation. <form class="inline" method="post" action="{% url 'cadence:calendar_retry' m.pk %}" data-busy="Trying…">{% csrf_token %}<button class="btn sm ghost">Try Again</button></form></div>{% endif %}
 {% if m.status == 'awaiting_approval' %}
 <div class="card" style="margin-top:14px"><h3>Waiting for Approval</h3>
   <p class="small">{% if needs_chair %}The chair ({{ m.chair }}) approves the agenda. {% endif %}{% if needs_size %}More than {{ size_limit }} attendees: a manager or company admin at {{ m.node }} approves. {% endif %}It goes to everyone once approved.</p>
   {% if can_chair_approve or can_size_approve %}
-  <div class="row"><form method="post" action="{% url 'cadence:meeting_approve' m.pk %}">{% csrf_token %}<button class="btn">Approve{% if can_chair_approve %} as Chair{% endif %}</button></form></div>
-  <form method="post" action="{% url 'cadence:meeting_send_back' m.pk %}" class="form" style="margin-top:12px;max-width:560px">{% csrf_token %}<label>Or send it back with a comment<textarea name="note" rows="2" required></textarea></label><div><button class="btn ghost">Send Back</button></div></form>
+  <div class="row"><form method="post" action="{% url 'cadence:meeting_approve' m.pk %}" data-busy="Approving…">{% csrf_token %}<button class="btn">Approve{% if can_chair_approve %} as Chair{% endif %}</button></form></div>
+  <form method="post" action="{% url 'cadence:meeting_send_back' m.pk %}" data-busy="Sending Back…" class="form" style="margin-top:12px;max-width:560px">{% csrf_token %}<label>Or send it back with a comment<textarea name="note" rows="2" required></textarea></label><div><button class="btn ghost">Send Back</button></div></form>
   {% endif %}
 </div>
 {% endif %}

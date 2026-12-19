@@ -94,6 +94,8 @@ td.btns{white-space:nowrap;text-align:right}
 .btn.danger{background:var(--card);color:var(--neg);border:1px solid var(--danger-line)}
 .btn.good{background:var(--good);color:#fff}
 .btn:disabled{opacity:.45;cursor:default}
+.btn[aria-busy=true]{opacity:.75;cursor:progress} .btn[aria-busy=true]::before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:7px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:busy-spin .8s linear infinite}
+@keyframes busy-spin{to{transform:rotate(360deg)}}
 .btn.sm{padding:4px 10px;font-size:12px;min-height:30px}
 .btn.lg{padding:11px 20px;font-size:15px}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}

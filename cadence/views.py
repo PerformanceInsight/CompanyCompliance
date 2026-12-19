@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from cadence import access, services, transcribe
 from cadence.forms import AttendeeAddForm, MeetingForm, TablePointForm
-from cadence.models import AgendaItem, Attendee, Item, Meeting, MeetingType, TabledPoint
+from cadence.models import AgendaItem, AgendaVersion, Attendee, Item, Meeting, MeetingType, TabledPoint
 from core import modules
 from core.views import account_required
 from org.models import Person
@@ -234,6 +234,7 @@ def meeting(request, pk):
         "needs_chair": services.needs_chair_approval(m), "needs_size": services.needs_size_approval(m),
         "size_limit": services.size_limit(m), "flagged": services.flagged_size(m),
         "tabling_open": services.tabling_open(m), "versions": m.agenda_versions.all(),
+        "delivery": m.agenda_versions.exclude(delivery=AgendaVersion.DONE).order_by("-number").first(),
         "problems": services.check_ready(m) if m.status == Meeting.DRAFT else [],
         "clashes": services.clashes(m) if m.editable and run else [],
         "tabled_points": m.tabled_points.select_related("proposer"),
@@ -354,8 +355,8 @@ def meeting_submit(request, pk):
     m = get_meeting(request, pk, run=True)
     try:
         result = services.submit(m, request.user, request.account)
-        messages.success(request, "Agenda sent to everyone." if result == "sent" else
-                         "Sent for approval. It goes out to everyone once approved.")
+        messages.success(request, "Agenda finalised. The invitations are going out to everyone now." if result == "sent"
+                         else "Sent for approval. It goes out to everyone once approved.")
     except ValidationError as exc:
         _errors(request, exc)
     return redirect("cadence:meeting", pk)
@@ -367,7 +368,7 @@ def meeting_approve(request, pk):
     m = get_meeting(request, pk)
     try:
         result = services.approve(m, request.user, request.account)
-        messages.success(request, "Approved and sent to everyone." if result == "sent" else
+        messages.success(request, "Approved. The invitations are going out to everyone now." if result == "sent" else
                          "Approved. It still needs the other approval.")
     except ValidationError as exc:
         _errors(request, exc)
@@ -394,7 +395,7 @@ def meeting_send_update(request, pk):
         messages.error(request, "Only a sent agenda gets updates.")
     else:
         v = services.send(m, request.user, request.account)
-        messages.success(request, f"Agenda version {v.number} sent to everyone.")
+        messages.success(request, f"Agenda version {v.number} is going out to everyone now.")
     return redirect(reverse("cadence:meeting", args=[pk]) + "?tab=versions")
 
 
@@ -406,6 +407,26 @@ def meeting_cancel(request, pk):
         services.cancel(m, request.user, request.POST.get("reason", ""), request.account)
         messages.success(request, "Meeting cancelled." + (" Everyone was told." if m.agenda_versions.exists()
                                                           else ""))
+    except ValidationError as exc:
+        _errors(request, exc)
+    return redirect("cadence:meeting", pk)
+
+
+@module_view
+def delivery_state(request, pk):
+    """For the meeting page while the invitations go out: busy until every agenda version is sent (or failed)."""
+    m = get_meeting(request, pk)
+    busy = m.agenda_versions.filter(delivery__in=[AgendaVersion.PENDING, AgendaVersion.SENDING]).exists()
+    return JsonResponse({"busy": busy})
+
+
+@module_view
+@require_POST
+def delivery_retry(request, pk):
+    m = get_meeting(request, pk, run=True)
+    try:
+        services.send_again(m, request.account)
+        messages.success(request, "Sending again.")
     except ValidationError as exc:
         _errors(request, exc)
     return redirect("cadence:meeting", pk)

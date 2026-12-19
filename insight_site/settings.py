@@ -9,6 +9,7 @@ PostgreSQL schema (django-tenants). Shared apps live in the public schema;
 account apps are created inside each account's schema. See CLAUDE.md.
 """
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -250,6 +251,9 @@ ASSEMBLYAI_SPEECH_MODELS = [x.strip() for x in env("ASSEMBLYAI_SPEECH_MODELS", "
 TRANSCRIPT_LANGUAGE = env("TRANSCRIPT_LANGUAGE", "").strip()
 WORKER_SECONDS = int(env("WORKER_SECONDS", "20"))   # how often the worker looks for recordings to transcribe
 SIGN_CHECK_SECONDS = int(env("SIGN_CHECK_SECONDS", "300"))   # how often the worker asks Zoho Sign about a waiting request
+# Agenda emails and calendar invites go out in a thread after Finalise and Send answers (the worker catches up
+# anything a restart dropped). Tests send straight away.
+DELIVER_IN_BACKGROUND = env_bool("DELIVER_IN_BACKGROUND", True) and sys.argv[1:2] != ["test"]
 # Invitations to new users: the emailed link to set a password works once, for INVITE_DAYS.
 INVITE_DAYS = int(env("INVITE_DAYS", "7"))
 
