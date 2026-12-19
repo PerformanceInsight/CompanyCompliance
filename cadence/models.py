@@ -255,6 +255,19 @@ class Meeting(models.Model):
         return self.PROVIDER_OF_VENUE.get(self.venue, "")
 
     @property
+    def host_start_url(self):
+        """Start Zoho Meeting goes through Zoho sign-in first: a browser not signed in as the host would otherwise
+        land on the guest join page (or hang). Zoho passes a signed-in host straight on to the start link."""
+        import urllib.parse
+
+        if not self.online_host_link:
+            return ""
+        host = urllib.parse.urlsplit(self.online_host_link).netloc          # meeting.zoho.eu
+        domain = host.split(".", 1)[1] if host.startswith("meeting.") else "zoho.com"
+        return (f"https://accounts.{domain}/signin?" +
+                urllib.parse.urlencode({"servicename": "ZohoMeeting", "serviceurl": self.online_host_link}))
+
+    @property
     def editable(self):
         """Set-up details and agenda can still change (before the room opens)."""
         return self.status in (self.DRAFT, self.AWAITING, self.SENT)

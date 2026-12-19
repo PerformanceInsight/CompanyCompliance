@@ -381,6 +381,15 @@ class CalendarTests(Base):
         self.assertEqual(calendars.Zoho.links({"x": [{"y": "Join: https://meet.zoho.eu/abcd-efg-hij now"}]})[0],
                          "https://meet.zoho.eu/abcd-efg-hij")
 
+    def test_start_zoho_meeting_goes_through_sign_in_and_short_links_are_found(self):
+        m = Meeting(online_host_link="https://meeting.zoho.eu/meeting/meeting-start?key=1032560176")
+        self.assertEqual(m.host_start_url, "https://accounts.zoho.eu/signin?servicename=ZohoMeeting&serviceurl="
+                         "https%3A%2F%2Fmeeting.zoho.eu%2Fmeeting%2Fmeeting-start%3Fkey%3D1032560176")
+        self.assertEqual(Meeting().host_start_url, "")
+        found = calendars.Zoho.links({"a": "https://meeting.zoho.com/meeting/meeting-start?key=1",
+                                      "b": "Join https://meeting.zoho.com/fbpg-wej-yka"})[0]
+        self.assertEqual(found, "https://meeting.zoho.com/fbpg-wej-yka")
+
     def test_zoho_host_comes_from_the_sign_in_server(self):
         self.assertEqual(calendars._zoho_host("https://accounts.zoho.eu"), "zoho.eu")
         with self.assertRaises(calendars.CalendarError):

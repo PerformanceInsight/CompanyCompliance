@@ -297,7 +297,8 @@ class Zoho(Adapter):
         cal, _, uid = event_id.partition("/")
         return cal, uid
 
-    SHORT_LINK = re.compile(r"https://meet\.zoho\.[a-z.]{2,12}/[A-Za-z0-9-]{4,40}")
+    # meet.zoho.com/lgwa-bbv-brf or meeting.zoho.com/fbpg-wej-yka (three short parts, nothing after)
+    SHORT_LINK = re.compile(r"https://meet(?:ing)?\.zoho\.[a-z.]{2,12}/[a-z0-9]{3,6}(?:-[a-z0-9]{3,6}){2}(?![\w/-])")
 
     @staticmethod
     def _strings(value):
