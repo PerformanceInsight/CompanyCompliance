@@ -244,6 +244,7 @@ def meeting(request, pk):
         "add_form": AttendeeAddForm(meeting=m), "can_see_rates": request.user.has_perm("org.view_rates"),
         "table_form": TablePointForm(agenda=agenda_flat),
         "quorum": m.meeting_type.quorum_text(),
+        "reply_statuses": services.REPLY_STATUSES,
         "minutes_v": m.minutes_versions.order_by("-number").first() if m.finished else None,
         "t_state": transcribe.state(m) if m.finished else None,
     }
@@ -441,6 +442,16 @@ def calendar_retry(request, pk):
     else:
         messages.error(request, m.calendar_error or "No calendar is connected for this company.")
     return redirect("cadence:meeting", pk)
+
+
+@module_view
+@require_POST
+def calendar_replies(request, pk):
+    m = get_meeting(request, pk, run=True)
+    changed = services.sync_replies(m)
+    messages.success(request, f"Calendar replies read: {changed} response(s) changed." if changed
+                     else "Calendar replies read: nothing new.")
+    return redirect(reverse("cadence:meeting", args=[pk]) + "?tab=people")
 
 
 # ---------------------------------------------------------------- responses and tabling

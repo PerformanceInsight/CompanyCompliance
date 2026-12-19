@@ -186,6 +186,8 @@ class Meeting(models.Model):
     calendar_event_id = models.CharField(max_length=500, blank=True, editable=False)
     calendar_error = models.CharField(max_length=500, blank=True, editable=False)
     ics_sequence = models.PositiveIntegerField(default=0, editable=False)
+    replies_checked = models.DateTimeField(null=True, blank=True, editable=False,
+                                           help_text="When the calendar's replies were last read.")
     status = models.CharField(max_length=20, choices=STATUSES, default=DRAFT)
     recording_on = models.BooleanField("record and transcribe", default=True)
     # roles
@@ -315,6 +317,11 @@ class Attendee(models.Model):
     response = models.CharField(max_length=10, choices=RESPONSES, default=PENDING)
     response_note = models.CharField(max_length=300, blank=True)
     responded = models.DateTimeField(null=True, blank=True)
+    # the reply last read from the organiser's calendar event (services.sync_replies); a new one there wins
+    calendar_response = models.CharField(max_length=10, choices=RESPONSES, blank=True, editable=False)
+    APP, CALENDAR = "app", "calendar"
+    response_via = models.CharField(max_length=10, choices=[(APP, "In the app"), (CALENDAR, "In the calendar")],
+                                    blank=True, editable=False)
     attendance = models.CharField(max_length=10, choices=ATTENDANCE, blank=True)
     minutes_late = models.PositiveSmallIntegerField(default=0)
     left_at = models.DateTimeField(null=True, blank=True, help_text="Left before the close.")

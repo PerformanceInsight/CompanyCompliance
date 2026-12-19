@@ -7,5 +7,6 @@
   {% for k, l in responses %}<label style="display:flex;flex-direction:row;gap:8px;align-items:center;font-weight:400;color:var(--ink);font-size:14px"><input type="radio" name="response" value="{{ k }}"{% if k == choice %} checked{% endif %}> {{ l }}</label>{% endfor %}
   <label>Note (optional, e.g. the reason for an apology)<input name="note" value="{{ a.response_note }}"></label>
   <div><button class="btn">Save My Response</button></div>
+  {% if m.calendar_event_id %}<p class="small muted" style="margin:0">A reply to the calendar invite counts too: the latest answer wins. The calendar can't be updated from here, so it keeps showing what you answered there.</p>{% endif %}
 </form></div>
 {% endblock %}

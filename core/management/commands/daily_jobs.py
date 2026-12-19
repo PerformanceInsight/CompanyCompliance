@@ -33,6 +33,7 @@ class Command(BaseCommand):
                     licence.refresh(account, module.key, force=True)
             with tenant_context(account):
                 cadence_services.deliver_waiting(account)
+                cadence_services.sync_replies_due(force=True)
                 deleted = recording.delete_expired()
                 transcribe.run_once()
                 zoho_sign.poll(account, force=True)
