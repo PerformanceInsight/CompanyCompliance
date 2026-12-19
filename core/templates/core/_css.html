@@ -211,6 +211,10 @@ textarea{width:100%;min-height:110px;resize:vertical}
 .seg button:last-child{border-right:0}
 .seg button.on{background:var(--accent);color:#fff}
 .seg button.on.abs{background:var(--neg)} .seg button.on.apo{background:var(--muted)}
+.seg button,.seg select{transition:background-color .15s,color .15s}
+.rc .seg{margin-left:auto}
+.seg select{width:8em;flex:none;border:0;border-right:1px solid var(--line);border-radius:0;text-overflow:ellipsis}
+.seg select.on{background-color:var(--warn-bg);color:var(--warn-ink);font-weight:600}
 /* matrix */
 .mx{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:3px;font-size:11px}
 .mx .lab{color:var(--muted);display:flex;align-items:center;justify-content:flex-end;padding-right:4px;text-align:right}
